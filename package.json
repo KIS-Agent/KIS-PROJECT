@@ -1,0 +1,26 @@
+{
+  "name": "inventory-management-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Enterprise-Grade Offline-First Inventory, Purchasing, Sales & Financial Management Desktop Application",
+  "scripts": {
+    "build": "pnpm -r run build",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "api:dev": "pnpm --filter @inventory/api dev",
+    "desktop:dev": "pnpm --filter @inventory/desktop dev",
+    "desktop:build": "pnpm --filter @inventory/desktop build:win"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/pg": "^8.23.1",
+    "pg-mem": "^3.0.14",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  },
+  "packageManager": "pnpm@11.28.12",
+  "dependencies": {
+    "@libsql/client": "^0.18.0",
+    "drizzle-orm": "^0.38.4"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "./dist-electron",
+    "rootDir": "./electron",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "noEmit": true,
+    "paths": {
+      "@inventory/shared": ["../../packages/shared/src/index.ts"],
+      "@inventory/business-rules": ["../../packages/business-rules/src/index.ts"],
+      "@inventory/database-local": ["../../packages/database-local/src/index.ts"]
+    }
+  },
+  "include": ["electron/**/*"]
+}

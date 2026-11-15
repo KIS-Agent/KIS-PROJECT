@@ -1,0 +1,625 @@
+import React, { useState, useEffect } from 'react';
+import {
+  Plus,
+  Search,
+  Printer,
+  Trash2,
+  AlertCircle,
+  TrendingUp,
+  X,
+} from 'lucide-react';
+import {
+  Sale,
+  Party,
+  Product,
+  PaymentMethod,
+  formatCurrency,
+  formatKg,
+  kgToGrams,
+  decimalToCents,
+} from '@inventory/shared';
+
+export const Sales: React.FC = () => {
+  const [sales, setSales] = useState<Sale[]>([]);
+  const [customers, setCustomers] = useState<Party[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  // Modals
+  const [showNewModal, setShowNewModal] = useState(false);
+  const [selectedSale, setSelectedSale] = useState<Sale | null>(null);
+  const [showInvoiceModal, setShowInvoiceModal] = useState(false);
+
+  // Form State
+  const [customerId, setCustomerId] = useState('');
+  const [saleDate, setSaleDate] = useState(new Date().toISOString().slice(0, 10));
+  const [notes, setNotes] = useState('');
+  const [initialReceipt, setInitialReceipt] = useState<number | string>('');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(PaymentMethod.CASH);
+  const [items, setItems] = useState<Array<{ productId: string; quantityKg: string; ratePerKg: string }>>([
+    { productId: '', quantityKg: '', ratePerKg: '' },
+  ]);
+  const [expenses, setExpenses] = useState<Array<{ description: string; amount: string }>>([]);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const loadAll = async () => {
+    if (!window.electronAPI) return;
+    setLoading(true);
+    try {
+      const [sList, cList, prList] = await Promise.all([
+        window.electronAPI.listSales(),
+        window.electronAPI.listParties({ isCustomer: true, activeOnly: true }),
+        window.electronAPI.listProducts({ activeOnly: true }),
+      ]);
+      setSales(sList);
+      setCustomers(cList);
+      setProducts(prList);
+    } catch (err) {
+      console.error('Failed to load sales:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadAll();
+  }, []);
+
+  const handleAddItem = () => {
+    setItems([...items, { productId: '', quantityKg: '', ratePerKg: '' }]);
+  };
+
+  const handleRemoveItem = (index: number) => {
+    if (items.length <= 1) return;
+    setItems(items.filter((_, i) => i !== index));
+  };
+
+  const handleItemChange = (index: number, field: string, value: string) => {
+    const updated = [...items];
+    (updated[index] as any)[field] = value;
+    setItems(updated);
+  };
+
+  const handleAddExpense = () => {
+    setExpenses([...expenses, { description: '', amount: '' }]);
+  };
+
+  const handleRemoveExpense = (index: number) => {
+    setExpenses(expenses.filter((_, i) => i !== index));
+  };
+
+  const handleExpenseChange = (index: number, field: string, value: string) => {
+    const updated = [...expenses];
+    (updated[index] as any)[field] = value;
+    setExpenses(updated);
+  };
+
+  const calculateLineTotal = (item: { quantityKg: string; ratePerKg: string }) => {
+    const q = parseFloat(item.quantityKg) || 0;
+    const r = parseFloat(item.ratePerKg) || 0;
+    return q * r;
+  };
+
+  const subtotal = items.reduce((acc, itm) => acc + calculateLineTotal(itm), 0);
+  const totalExpenses = expenses.reduce((acc, exp) => acc + (parseFloat(exp.amount) || 0), 0);
+  const grandTotal = subtotal + totalExpenses;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+
+    if (!customerId) {
+      setFormError('Please select a customer');
+      return;
+    }
+
+    const validItems = items.filter((i) => i.productId && parseFloat(i.quantityKg) > 0 && parseFloat(i.ratePerKg) > 0);
+    if (validItems.length === 0) {
+      setFormError('Please add at least one product with valid quantity and rate');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const payload = {
+        saleDate,
+        customerId,
+        items: validItems.map((i) => ({
+          productId: i.productId,
+          quantityGrams: kgToGrams(i.quantityKg),
+          ratePerKgCents: decimalToCents(i.ratePerKg),
+        })),
+        expenses: expenses
+          .filter((exp) => exp.description.trim() && parseFloat(exp.amount) > 0)
+          .map((exp) => ({
+            description: exp.description.trim(),
+            amountCents: decimalToCents(exp.amount),
+          })),
+        initialReceiptCents: initialReceipt ? decimalToCents(initialReceipt) : 0,
+        paymentMethod,
+        notes: notes.trim() || undefined,
+      };
+
+      const created = await window.electronAPI.createSale(payload);
+      setShowNewModal(false);
+      resetForm();
+      await loadAll();
+      setSelectedSale(created);
+      setShowInvoiceModal(true);
+    } catch (err: any) {
+      setFormError(err.message || 'Failed to save sale');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const resetForm = () => {
+    setCustomerId('');
+    setSaleDate(new Date().toISOString().slice(0, 10));
+    setNotes('');
+    setInitialReceipt('');
+    setItems([{ productId: '', quantityKg: '', ratePerKg: '' }]);
+    setExpenses([]);
+    setFormError(null);
+  };
+
+  const handleViewInvoice = async (s: Sale) => {
+    const full = await window.electronAPI.getSaleById(s.id);
+    setSelectedSale(full || s);
+    setShowInvoiceModal(true);
+  };
+
+  const filtered = sales.filter((s) => {
+    if (!search) return true;
+    const term = search.toLowerCase();
+    return (
+      s.docNumber.toLowerCase().includes(term) ||
+      (s.customerName && s.customerName.toLowerCase().includes(term))
+    );
+  });
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-slate-900 border border-slate-800 p-5 rounded-2xl">
+        <div>
+          <h1 className="text-xl font-bold text-white tracking-wide">Selling (Sales) Management</h1>
+          <p className="text-xs text-slate-400 mt-0.5">Sales invoices, outbound stock in KG, and customer receivables</p>
+        </div>
+
+        <button
+          onClick={() => {
+            resetForm();
+            setShowNewModal(true);
+          }}
+          className="flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-semibold shadow-md shadow-emerald-950 transition-colors"
+        >
+          <Plus className="w-4 h-4" />
+          <span>New Sale Invoice</span>
+        </button>
+      </div>
+
+      {/* Search */}
+      <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl flex items-center justify-between gap-4">
+        <div className="relative flex-1 max-w-md">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search sale by invoice number or customer name..."
+            className="w-full pl-10 pr-4 py-2 bg-slate-950 border border-slate-700/80 rounded-xl text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500"
+          />
+        </div>
+      </div>
+
+      {/* Sales Table */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-slate-800 bg-slate-900/80 text-slate-400 font-medium">
+                <th className="py-3 px-4">Invoice No</th>
+                <th className="py-3 px-4">Date</th>
+                <th className="py-3 px-4">Customer</th>
+                <th className="py-3 px-4 text-right">Subtotal</th>
+                <th className="py-3 px-4 text-right">Expenses</th>
+                <th className="py-3 px-4 text-right">Grand Total</th>
+                <th className="py-3 px-4 text-right">Received</th>
+                <th className="py-3 px-4 text-right">Remaining</th>
+                <th className="py-3 px-4 text-center">Status</th>
+                <th className="py-3 px-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/60">
+              {filtered.map((s) => (
+                <tr key={s.id} className="hover:bg-slate-800/30 transition-colors">
+                  <td className="py-3 px-4 font-mono font-medium text-slate-200">{s.docNumber}</td>
+                  <td className="py-3 px-4 text-slate-300">{s.saleDate}</td>
+                  <td className="py-3 px-4 font-medium text-slate-100">{s.customerName || 'Customer'}</td>
+                  <td className="py-3 px-4 text-right text-slate-300">{formatCurrency(s.subtotalCents)}</td>
+                  <td className="py-3 px-4 text-right text-slate-400">{formatCurrency(s.totalExpenseCents)}</td>
+                  <td className="py-3 px-4 text-right font-medium text-emerald-400">{formatCurrency(s.totalAmountCents)}</td>
+                  <td className="py-3 px-4 text-right text-slate-300">{formatCurrency(s.receivedAmountCents)}</td>
+                  <td className="py-3 px-4 text-right font-medium text-rose-400">{formatCurrency(s.remainingAmountCents)}</td>
+                  <td className="py-3 px-4 text-center">
+                    <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-300">
+                      {s.paymentStatus}
+                    </span>
+                  </td>
+                  <td className="py-3 px-4 text-right">
+                    <button
+                      onClick={() => handleViewInvoice(s)}
+                      className="p-1.5 text-slate-400 hover:text-emerald-400 rounded-lg hover:bg-slate-800 transition-colors"
+                      title="Print / View Invoice"
+                    >
+                      <Printer className="w-4 h-4" />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={10} className="py-12 text-center text-slate-500">
+                    {loading ? 'Loading sales...' : 'No sales recorded.'}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* New Sale Modal */}
+      {showNewModal && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="w-full max-w-4xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 overflow-y-auto max-h-[92vh]">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-800 mb-5">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-emerald-600/20 text-emerald-400 flex items-center justify-center">
+                  <TrendingUp className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-white">Create Sales Invoice</h2>
+                  <p className="text-xs text-slate-400">Issue sales voucher in KG, record trade expenses and collections</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowNewModal(false)}
+                className="text-slate-400 hover:text-slate-200"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {formError && (
+              <div className="mb-4 p-3 bg-rose-950/60 border border-rose-800 rounded-xl flex items-center gap-2 text-xs text-rose-300">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{formError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="space-y-5 text-xs">
+              <div className="grid grid-cols-2 gap-4 p-4 bg-slate-950 border border-slate-800/80 rounded-xl">
+                <div>
+                  <label className="block text-slate-300 mb-1.5 font-medium">Select Customer *</label>
+                  <select
+                    required
+                    value={customerId}
+                    onChange={(e) => setCustomerId(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100"
+                  >
+                    <option value="">-- Choose Customer --</option>
+                    {customers.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({c.code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-slate-300 mb-1.5 font-medium">Sale Date *</label>
+                  <input
+                    type="date"
+                    required
+                    value={saleDate}
+                    onChange={(e) => setSaleDate(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100"
+                  />
+                </div>
+              </div>
+
+              {/* Items Table */}
+              <div className="border border-slate-800 rounded-xl overflow-hidden bg-slate-950">
+                <div className="p-3 bg-slate-900/80 border-b border-slate-800 flex items-center justify-between">
+                  <span className="font-semibold text-slate-200">Sale Line Items (Kilograms)</span>
+                  <button
+                    type="button"
+                    onClick={handleAddItem}
+                    className="flex items-center gap-1.5 px-3 py-1 bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-400 border border-emerald-500/40 rounded-lg text-xs font-medium"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Item</span>
+                  </button>
+                </div>
+
+                <div className="p-3 space-y-3">
+                  {items.map((item, idx) => {
+                    const lineTot = calculateLineTotal(item);
+                    return (
+                      <div key={idx} className="flex items-center gap-3">
+                        <div className="flex-1">
+                          <select
+                            required
+                            value={item.productId}
+                            onChange={(e) => handleItemChange(idx, 'productId', e.target.value)}
+                            className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100"
+                          >
+                            <option value="">-- Select Product --</option>
+                            {products.map((pr) => (
+                              <option key={pr.id} value={pr.id}>
+                                {pr.name} ({pr.code})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="w-32">
+                          <input
+                            type="number"
+                            step="0.001"
+                            min="0.001"
+                            required
+                            placeholder="Qty (KG)"
+                            value={item.quantityKg}
+                            onChange={(e) => handleItemChange(idx, 'quantityKg', e.target.value)}
+                            className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100 text-right"
+                          />
+                        </div>
+
+                        <div className="w-32">
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0.01"
+                            required
+                            placeholder="Rate / KG"
+                            value={item.ratePerKg}
+                            onChange={(e) => handleItemChange(idx, 'ratePerKg', e.target.value)}
+                            className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100 text-right"
+                          />
+                        </div>
+
+                        <div className="w-36 text-right font-medium text-emerald-400">
+                          Rs. {lineTot.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveItem(idx)}
+                          disabled={items.length <= 1}
+                          className="p-2 text-slate-500 hover:text-rose-400 disabled:opacity-30"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Sale Expenses */}
+              <div className="border border-slate-800 rounded-xl overflow-hidden bg-slate-950">
+                <div className="p-3 bg-slate-900/80 border-b border-slate-800 flex items-center justify-between">
+                  <span className="font-semibold text-slate-200">Sale-Specific Expenses (Carriage, Loading, etc.)</span>
+                  <button
+                    type="button"
+                    onClick={handleAddExpense}
+                    className="flex items-center gap-1.5 px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Expense</span>
+                  </button>
+                </div>
+
+                <div className="p-3 space-y-2">
+                  {expenses.map((exp, idx) => (
+                    <div key={idx} className="flex items-center gap-3">
+                      <input
+                        type="text"
+                        placeholder="Expense Description (e.g. Carriage)"
+                        value={exp.description}
+                        onChange={(e) => handleExpenseChange(idx, 'description', e.target.value)}
+                        className="flex-1 px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-100"
+                      />
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        placeholder="Amount (Rs.)"
+                        value={exp.amount}
+                        onChange={(e) => handleExpenseChange(idx, 'amount', e.target.value)}
+                        className="w-36 px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-100 text-right"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveExpense(idx)}
+                        className="p-1.5 text-slate-500 hover:text-rose-400"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                  {expenses.length === 0 && (
+                    <div className="text-slate-500 text-center py-2">No additional expenses added.</div>
+                  )}
+                </div>
+              </div>
+
+              {/* Collections & Totals */}
+              <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-slate-300 mb-1 font-medium">Initial Receipt / Advance (Rs.)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={initialReceipt}
+                      onChange={(e) => setInitialReceipt(e.target.value)}
+                      placeholder="0.00"
+                      className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100 text-right font-medium"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-300 mb-1 font-medium">Payment Method</label>
+                    <select
+                      value={paymentMethod}
+                      onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+                      className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100"
+                    >
+                      <option value={PaymentMethod.CASH}>Cash</option>
+                      <option value={PaymentMethod.BANK_TRANSFER}>Bank Transfer</option>
+                      <option value={PaymentMethod.CHECK}>Check</option>
+                      <option value={PaymentMethod.ONLINE}>Online Payment</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-slate-800/80 flex justify-between items-center text-sm font-bold">
+                  <span className="text-slate-300">Total Invoice Amount:</span>
+                  <span className="text-emerald-400 text-base">
+                    Rs. {grandTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 mb-1 font-medium">Notes</label>
+                <textarea
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 h-16 resize-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setShowNewModal(false)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-semibold shadow-md shadow-emerald-950 disabled:opacity-50"
+                >
+                  {submitting ? 'Saving Invoice...' : 'Save & Print Invoice'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Printable Invoice Modal */}
+      {showInvoiceModal && selectedSale && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="w-full max-w-2xl bg-white text-slate-900 rounded-2xl shadow-2xl p-8 overflow-y-auto max-h-[95vh] printable-area">
+            <div className="border-b-2 border-slate-900 pb-4 flex justify-between items-start">
+              <div>
+                <h2 className="text-xl font-black uppercase tracking-wider text-slate-900">SALES INVOICE</h2>
+                <div className="text-xs text-slate-600 mt-1">Enterprise Trading System</div>
+              </div>
+              <div className="text-right">
+                <div className="text-sm font-mono font-bold text-slate-900">{selectedSale.docNumber}</div>
+                <div className="text-xs text-slate-600">Date: {selectedSale.saleDate}</div>
+              </div>
+            </div>
+
+            <div className="my-6 p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs">
+              <div className="font-semibold text-slate-500 uppercase">Billed To (Customer):</div>
+              <div className="text-sm font-bold text-slate-900 mt-0.5">{selectedSale.customerName}</div>
+            </div>
+
+            <table className="w-full text-left text-xs my-6 border border-slate-200">
+              <thead>
+                <tr className="bg-slate-100 border-b border-slate-200 font-bold text-slate-700">
+                  <th className="py-2.5 px-3">#</th>
+                  <th className="py-2.5 px-3">Product</th>
+                  <th className="py-2.5 px-3 text-right">Quantity (KG)</th>
+                  <th className="py-2.5 px-3 text-right">Rate / KG</th>
+                  <th className="py-2.5 px-3 text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {selectedSale.items?.map((itm, i) => (
+                  <tr key={itm.id}>
+                    <td className="py-2.5 px-3 text-slate-500">{i + 1}</td>
+                    <td className="py-2.5 px-3 font-medium text-slate-900">{itm.productName || 'Product'}</td>
+                    <td className="py-2.5 px-3 text-right font-mono">{formatKg(itm.quantityGrams)}</td>
+                    <td className="py-2.5 px-3 text-right font-mono">{formatCurrency(itm.ratePerKgCents)}</td>
+                    <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900">
+                      {formatCurrency(itm.lineTotalCents)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            <div className="flex justify-end my-6 text-xs">
+              <div className="w-64 space-y-1.5 border-t border-slate-300 pt-3">
+                <div className="flex justify-between">
+                  <span>Subtotal:</span>
+                  <span>{formatCurrency(selectedSale.subtotalCents)}</span>
+                </div>
+                {selectedSale.totalExpenseCents > 0 && (
+                  <div className="flex justify-between text-slate-600">
+                    <span>Expenses:</span>
+                    <span>{formatCurrency(selectedSale.totalExpenseCents)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between font-bold text-sm">
+                  <span>Total Amount:</span>
+                  <span>{formatCurrency(selectedSale.totalAmountCents)}</span>
+                </div>
+                <div className="flex justify-between text-slate-600">
+                  <span>Received Amount:</span>
+                  <span>{formatCurrency(selectedSale.receivedAmountCents)}</span>
+                </div>
+                <div className="flex justify-between font-bold text-rose-700">
+                  <span>Balance Due:</span>
+                  <span>{formatCurrency(selectedSale.remainingAmountCents)}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-8 pt-4 border-t border-slate-200 flex justify-between items-center print:hidden">
+              <button
+                type="button"
+                onClick={() => setShowInvoiceModal(false)}
+                className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-lg text-xs font-semibold"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="flex items-center gap-2 px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold shadow"
+              >
+                <Printer className="w-4 h-4" />
+                <span>Print Invoice</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

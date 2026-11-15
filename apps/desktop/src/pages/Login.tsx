@@ -1,0 +1,299 @@
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import { useSync } from '../context/SyncContext';
+import { Shield, Server, UserPlus, KeyRound, AlertCircle, CheckCircle2 } from 'lucide-react';
+
+export const Login: React.FC = () => {
+  const { login, setupFirstRun } = useAuth();
+  const { state: syncState } = useSync();
+  const navigate = useNavigate();
+
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  // First-run setup modal state
+  const [showSetup, setShowSetup] = useState(false);
+  const [setupData, setSetupData] = useState({
+    businessName: '',
+    adminUsername: '',
+    adminFullName: '',
+    adminPassword: '',
+    initialDeviceCode: 'PC01',
+    initialDeviceName: 'Main Counter PC',
+  });
+  const [setupError, setSetupError] = useState<string | null>(null);
+
+  // Server URL config state
+  const [showServerConfig, setShowServerConfig] = useState(false);
+  const [serverUrl, setServerUrl] = useState(syncState.apiUrl || 'http://localhost:4000');
+  const [serverSaved, setServerSaved] = useState(false);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+
+    try {
+      await login({ username, password });
+      navigate('/');
+    } catch (err: any) {
+      setError(err.message || 'Login failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSetup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSetupError(null);
+    setLoading(true);
+
+    try {
+      await setupFirstRun(setupData);
+      setShowSetup(false);
+      navigate('/');
+    } catch (err: any) {
+      setSetupError(err.message || 'Setup failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSaveServerUrl = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (window.electronAPI) {
+      await window.electronAPI.setApiUrl(serverUrl);
+      setServerSaved(true);
+      setTimeout(() => setServerSaved(false), 2000);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-950 flex flex-col justify-center items-center p-4 select-none">
+      <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden p-8">
+        {/* Brand Icon & Heading */}
+        <div className="text-center mb-8">
+          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-sky-600/20 border border-sky-500/30 text-sky-400 mb-4 shadow-lg shadow-sky-950">
+            <Shield className="w-7 h-7" />
+          </div>
+          <h1 className="text-xl font-bold text-white tracking-wide">Enterprise Trade Management</h1>
+          <p className="text-xs text-slate-400 mt-1">Offline-First Inventory & Financial Management System</p>
+        </div>
+
+        {error && (
+          <div className="mb-6 p-3 bg-rose-950/60 border border-rose-800/80 rounded-xl flex items-center gap-2.5 text-xs text-rose-300">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        <form onSubmit={handleLogin} className="space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1.5">Username</label>
+            <input
+              type="text"
+              required
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="e.g. admin or employee"
+              className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700/80 rounded-xl text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-colors"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1.5">Password</label>
+            <input
+              type="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Enter password"
+              className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700/80 rounded-xl text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-colors"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full py-2.5 px-4 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-sm font-semibold tracking-wide transition-all shadow-lg shadow-sky-900/40 disabled:opacity-50 mt-2 flex items-center justify-center gap-2"
+          >
+            <KeyRound className="w-4 h-4" />
+            <span>{loading ? 'Authenticating...' : 'Sign In'}</span>
+          </button>
+        </form>
+
+        {/* Footer Actions: First Run & Server URL config */}
+        <div className="mt-8 pt-6 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400">
+          <button
+            type="button"
+            onClick={() => setShowSetup(true)}
+            className="hover:text-sky-400 flex items-center gap-1.5 transition-colors"
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            <span>First-Run Setup</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowServerConfig(!showServerConfig)}
+            className="hover:text-sky-400 flex items-center gap-1.5 transition-colors"
+          >
+            <Server className="w-3.5 h-3.5" />
+            <span>Server Settings</span>
+          </button>
+        </div>
+
+        {/* Server Config Accordion */}
+        {showServerConfig && (
+          <form onSubmit={handleSaveServerUrl} className="mt-4 p-3 bg-slate-950 border border-slate-800 rounded-xl space-y-2">
+            <label className="block text-[11px] font-medium text-slate-400">Central API Server URL</label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={serverUrl}
+                onChange={(e) => setServerUrl(e.target.value)}
+                placeholder="http://localhost:4000"
+                className="flex-1 px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-slate-200 focus:outline-none"
+              />
+              <button
+                type="submit"
+                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-medium"
+              >
+                Save
+              </button>
+            </div>
+            {serverSaved && (
+              <div className="text-[11px] text-emerald-400 flex items-center gap-1">
+                <CheckCircle2 className="w-3 h-3" /> URL saved successfully
+              </div>
+            )}
+          </form>
+        )}
+      </div>
+
+      {/* First-Run Setup Modal */}
+      {showSetup && (
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 overflow-y-auto max-h-[90vh]">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-800 mb-4">
+              <div>
+                <h2 className="text-base font-bold text-white">First-Run Administrator Setup</h2>
+                <p className="text-xs text-slate-400">Initialize this terminal and create the master administrator</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSetup(false)}
+                className="text-slate-400 hover:text-slate-200 text-sm font-semibold"
+              >
+                ✕
+              </button>
+            </div>
+
+            {setupError && (
+              <div className="mb-4 p-3 bg-rose-950/60 border border-rose-800 rounded-xl text-xs text-rose-300">
+                {setupError}
+              </div>
+            )}
+
+            <form onSubmit={handleSetup} className="space-y-3 text-xs">
+              <div>
+                <label className="block text-slate-300 mb-1">Trading Business Name</label>
+                <input
+                  type="text"
+                  required
+                  value={setupData.businessName}
+                  onChange={(e) => setSetupData({ ...setupData, businessName: e.target.value })}
+                  placeholder="e.g. Al-Madina Trading Co."
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 mb-1">Admin Full Name</label>
+                  <input
+                    type="text"
+                    required
+                    value={setupData.adminFullName}
+                    onChange={(e) => setSetupData({ ...setupData, adminFullName: e.target.value })}
+                    placeholder="e.g. Mohammad Faizan"
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 mb-1">Admin Username</label>
+                  <input
+                    type="text"
+                    required
+                    value={setupData.adminUsername}
+                    onChange={(e) => setSetupData({ ...setupData, adminUsername: e.target.value })}
+                    placeholder="admin"
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 mb-1">Master Password (min 8 chars)</label>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  value={setupData.adminPassword}
+                  onChange={(e) => setSetupData({ ...setupData, adminPassword: e.target.value })}
+                  placeholder="••••••••"
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-800">
+                <div>
+                  <label className="block text-slate-300 mb-1">Terminal Device Code</label>
+                  <input
+                    type="text"
+                    required
+                    value={setupData.initialDeviceCode}
+                    onChange={(e) => setSetupData({ ...setupData, initialDeviceCode: e.target.value })}
+                    placeholder="PC01"
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 mb-1">Device Name / Location</label>
+                  <input
+                    type="text"
+                    required
+                    value={setupData.initialDeviceName}
+                    onChange={(e) => setSetupData({ ...setupData, initialDeviceName: e.target.value })}
+                    placeholder="Counter 1"
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-4 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowSetup(false)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg font-medium shadow-md shadow-sky-950"
+                >
+                  {loading ? 'Initializing...' : 'Complete First-Run Setup'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
