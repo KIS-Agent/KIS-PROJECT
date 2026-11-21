@@ -16,6 +16,7 @@ import { Expenses } from './pages/Expenses';
 import { Cashbook } from './pages/Cashbook';
 import { Reports } from './pages/Reports';
 import { Employees } from './pages/Employees';
+import { Audits } from './pages/Audits';
 import { Conflicts } from './pages/Conflicts';
 import { SettingsPage } from './pages/Settings';
 import { UserRole } from '@inventory/shared';
@@ -161,6 +162,7 @@ export const App: React.FC = () => {
                   </ProtectedRoute>
                 }
               />
+              <Route path="audits" element={<Audits />} />
               <Route path="settings" element={<SettingsPage />} />
             </Route>
 

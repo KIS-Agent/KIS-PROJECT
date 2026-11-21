@@ -18,6 +18,7 @@ import {
   PaymentsRepository,
   SyncRepository,
   UsersRepository,
+  AuditRepository,
 } from '@inventory/database-local';
 import {
   UserRole,
@@ -36,6 +37,7 @@ interface TestContext {
   payments: PaymentsRepository;
   sync: SyncRepository;
   users: UsersRepository;
+  audit: AuditRepository;
 }
 
 // Each beforeEach creates a fresh in-memory SQLite database via file::memory:.
@@ -51,6 +53,7 @@ async function createTestDb(): Promise<TestContext> {
     payments: new PaymentsRepository(client),
     sync: new SyncRepository(client),
     users: new UsersRepository(client),
+    audit: new AuditRepository(client),
   };
 }
 
@@ -468,5 +471,121 @@ describe('SyncRepository — outbox management', () => {
     const afterOps = await ctx.sync.getPendingOutboxOperations();
     const stillPending = afterOps.find((o) => o.operationId === op.operationId);
     expect(stillPending).toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// PurchasesRepository — updatePurchase and Audit Trail
+// ---------------------------------------------------------------------------
+describe('PurchasesRepository — staff edit purchase & immutable audit logging', () => {
+  let ctx: TestContext;
+
+  beforeEach(async () => {
+    ctx = await createTestDb();
+  });
+
+  afterEach(() => ctx.close());
+
+  it('allows staff user (user_1) to edit purchase price from 10 to 5 and creates immutable audit log', async () => {
+    // 1. Create a staff user (user_1)
+    const staff = await ctx.users.createUser('user_1', 'Staff Member 1', 'password123', UserRole.EMPLOYEE);
+
+    // 2. Create a vendor (Ayesha)
+    const vendor = await ctx.parties.createParty(
+      {
+        code: 'VND-001',
+        name: 'Ayesha',
+        isVendor: true,
+        isCustomer: false,
+        openingPayableCents: 0,
+        openingReceivableCents: 0,
+        active: true,
+      },
+      'PC01'
+    );
+
+    // 3. Create product (Corn / مکئی)
+    const corn = await ctx.products.createProduct(
+      {
+        code: 'PRD-001',
+        name: 'Corn',
+        unit: 'KG',
+        openingQuantityGrams: 0,
+        openingValueCents: 0,
+        active: true,
+      },
+      'PC01'
+    );
+
+    // 4. Create initial purchase at rate of Rs. 10.00 / KG (1000 cents), 100 KG (100,000 grams)
+    // Total = 100 * 10 = Rs. 1,000 (100,000 cents)
+    const purchase = await ctx.purchases.createPurchase(
+      {
+        vendorId: vendor.id,
+        purchaseDate: '2026-11-21',
+        items: [
+          {
+            productId: corn.id,
+            quantityGrams: 100_000, // 100 KG
+            ratePerKgCents: 1000,   // Rs. 10.00 / KG
+          },
+        ],
+        supplierVoucherNo: 'BILL-001',
+      },
+      staff.id,
+      'PC01',
+      false // employee cannot make initial payment
+    );
+
+    expect(purchase.totalAmountCents).toBe(100_000); // Rs. 1000
+    expect(purchase.remainingAmountCents).toBe(100_000);
+
+    // 5. Staff user_1 edits the purchase: changing price from 10 to 5 (500 cents)
+    const updated = await ctx.purchases.updatePurchase(
+      purchase.id,
+      {
+        purchaseDate: '2026-11-21',
+        supplierVoucherNo: 'BILL-001-REV',
+        items: [
+          {
+            productId: corn.id,
+            quantityGrams: 100_000,
+            ratePerKgCents: 500, // Rs. 5.00 / KG
+          },
+        ],
+        reason: 'Price adjusted per vendor agreement',
+      },
+      { id: staff.id, username: staff.username, fullName: staff.fullName, role: staff.role },
+      'PC01'
+    );
+
+    // 6. Verify purchase total updated to 100 * 5 = Rs. 500 (50,000 cents)
+    expect(updated.totalAmountCents).toBe(50_000);
+    expect(updated.remainingAmountCents).toBe(50_000);
+    expect(updated.items?.[0].ratePerKgCents).toBe(500);
+
+    // 7. Verify audit log entry was written
+    const auditLogs = await ctx.audit.listAuditLogs({ entityId: purchase.id });
+    expect(auditLogs.length).toBe(1);
+
+    const log = auditLogs[0];
+    expect(log.action).toBe('UPDATE');
+    expect(log.entityType).toBe('purchase');
+    expect(log.username).toBe('user_1');
+    expect(log.userRole).toBe(UserRole.EMPLOYEE);
+
+    const details = log.details as any;
+    expect(details.summary).toContain('staff: user_1 edited buying from Ayesha');
+    expect(details.summary).toContain('price');
+
+    // Verify rate change breakdown
+    const rateChange = details.changes.find((c: any) => c.field.includes('rate'));
+    expect(rateChange).toBeDefined();
+    expect(rateChange.before).toContain('10');
+    expect(rateChange.after).toContain('5');
+
+    // 8. Verify audit logs cannot be deleted or modified (no update/delete methods exist)
+    expect(typeof (ctx.audit as any).deleteAuditLog).toBe('undefined');
+    expect(typeof (ctx.audit as any).updateAuditLog).toBe('undefined');
   });
 });

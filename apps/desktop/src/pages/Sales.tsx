@@ -7,6 +7,8 @@ import {
   AlertCircle,
   TrendingUp,
   X,
+  PackagePlus,
+  UserPlus,
 } from 'lucide-react';
 import {
   Sale,
@@ -43,6 +45,116 @@ export const Sales: React.FC = () => {
   const [expenses, setExpenses] = useState<Array<{ description: string; amount: string }>>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // Quick Add Product Modal State
+  const [showQuickProductModal, setShowQuickProductModal] = useState(false);
+  const [targetItemIndex, setTargetItemIndex] = useState<number | null>(null);
+  const [newProdName, setNewProdName] = useState('');
+  const [newProdCode, setNewProdCode] = useState('');
+  const [newProdSku, setNewProdSku] = useState('');
+  const [newProdOpeningKg, setNewProdOpeningKg] = useState('');
+  const [newProdOpeningVal, setNewProdOpeningVal] = useState('');
+  const [quickProductError, setQuickProductError] = useState<string | null>(null);
+  const [creatingProduct, setCreatingProduct] = useState(false);
+
+  // Quick Add Customer Modal State
+  const [showQuickCustomerModal, setShowQuickCustomerModal] = useState(false);
+  const [newCustName, setNewCustName] = useState('');
+  const [newCustCode, setNewCustCode] = useState('');
+  const [newCustPhone, setNewCustPhone] = useState('');
+  const [newCustAddress, setNewCustAddress] = useState('');
+  const [quickCustomerError, setQuickCustomerError] = useState<string | null>(null);
+  const [creatingCustomer, setCreatingCustomer] = useState(false);
+
+  const openQuickProductModal = (index?: number) => {
+    setTargetItemIndex(index !== undefined ? index : null);
+    setNewProdName('');
+    setNewProdCode(`PRD-${(products.length + 1).toString().padStart(3, '0')}`);
+    setNewProdSku('');
+    setNewProdOpeningKg('');
+    setNewProdOpeningVal('');
+    setQuickProductError(null);
+    setShowQuickProductModal(true);
+  };
+
+  const handleCreateQuickProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setQuickProductError(null);
+    setCreatingProduct(true);
+
+    try {
+      if (!window.electronAPI) throw new Error('Desktop bridge not connected');
+      const created = await window.electronAPI.createProduct({
+        code: newProdCode.trim() || `PRD-${Date.now().toString().slice(-4)}`,
+        name: newProdName.trim(),
+        sku: newProdSku.trim() || undefined,
+        unit: 'KG',
+        openingQuantityGrams: newProdOpeningKg ? kgToGrams(newProdOpeningKg) : 0,
+        openingValueCents: newProdOpeningVal ? decimalToCents(newProdOpeningVal) : 0,
+        active: true,
+      });
+
+      const updatedProducts = await window.electronAPI.listProducts({ activeOnly: true });
+      setProducts(updatedProducts);
+
+      // Auto-assign new product to the target row
+      if (targetItemIndex !== null && targetItemIndex >= 0 && targetItemIndex < items.length) {
+        handleItemChange(targetItemIndex, 'productId', created.id);
+      } else {
+        const emptyIdx = items.findIndex((it) => !it.productId);
+        if (emptyIdx !== -1) {
+          handleItemChange(emptyIdx, 'productId', created.id);
+        } else {
+          setItems([...items, { productId: created.id, quantityKg: '', ratePerKg: '' }]);
+        }
+      }
+
+      setShowQuickProductModal(false);
+    } catch (err: any) {
+      setQuickProductError(err.message || 'Failed to create product');
+    } finally {
+      setCreatingProduct(false);
+    }
+  };
+
+  const openQuickCustomerModal = () => {
+    setNewCustName('');
+    setNewCustCode(`CUST-${(customers.length + 1).toString().padStart(3, '0')}`);
+    setNewCustPhone('');
+    setNewCustAddress('');
+    setQuickCustomerError(null);
+    setShowQuickCustomerModal(true);
+  };
+
+  const handleCreateQuickCustomer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setQuickCustomerError(null);
+    setCreatingCustomer(true);
+
+    try {
+      if (!window.electronAPI) throw new Error('Desktop bridge not connected');
+      const created = await window.electronAPI.createParty({
+        code: newCustCode.trim() || `CUST-${Date.now().toString().slice(-4)}`,
+        name: newCustName.trim(),
+        phone: newCustPhone.trim() || undefined,
+        address: newCustAddress.trim() || undefined,
+        isCustomer: true,
+        isVendor: false,
+        openingReceivableCents: 0,
+        openingPayableCents: 0,
+        active: true,
+      });
+
+      const updatedCustomers = await window.electronAPI.listParties({ isCustomer: true, activeOnly: true });
+      setCustomers(updatedCustomers);
+      setCustomerId(created.id);
+      setShowQuickCustomerModal(false);
+    } catch (err: any) {
+      setQuickCustomerError(err.message || 'Failed to create customer');
+    } finally {
+      setCreatingCustomer(false);
+    }
+  };
 
   const loadAll = async () => {
     if (!window.electronAPI) return;
@@ -305,14 +417,26 @@ export const Sales: React.FC = () => {
             <form onSubmit={handleSubmit} className="space-y-5 text-xs">
               <div className="grid grid-cols-2 gap-4 p-4 bg-slate-950 border border-slate-800/80 rounded-xl">
                 <div>
-                  <label className="block text-slate-300 mb-1.5 font-medium">Select Customer *</label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-slate-300 font-medium">Select Customer *</label>
+                    <button
+                      type="button"
+                      onClick={openQuickCustomerModal}
+                      className="text-sky-400 hover:text-sky-300 flex items-center gap-1 font-medium hover:underline text-[11px]"
+                    >
+                      <UserPlus className="w-3.5 h-3.5" />
+                      <span>+ Add Customer</span>
+                    </button>
+                  </div>
                   <select
                     required
                     value={customerId}
                     onChange={(e) => setCustomerId(e.target.value)}
                     className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100"
                   >
-                    <option value="">-- Choose Customer --</option>
+                    <option value="">
+                      {customers.length === 0 ? '-- No Customers Yet (Click "+ Add Customer") --' : '-- Choose Customer --'}
+                    </option>
                     {customers.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name} ({c.code})
@@ -337,35 +461,71 @@ export const Sales: React.FC = () => {
               <div className="border border-slate-800 rounded-xl overflow-hidden bg-slate-950">
                 <div className="p-3 bg-slate-900/80 border-b border-slate-800 flex items-center justify-between">
                   <span className="font-semibold text-slate-200">Sale Line Items (Kilograms)</span>
-                  <button
-                    type="button"
-                    onClick={handleAddItem}
-                    className="flex items-center gap-1.5 px-3 py-1 bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-400 border border-emerald-500/40 rounded-lg text-xs font-medium"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add Item</span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openQuickProductModal()}
+                      className="flex items-center gap-1.5 px-3 py-1 bg-sky-600/30 hover:bg-sky-600/50 text-sky-400 border border-sky-500/40 rounded-lg text-xs font-medium transition-colors"
+                    >
+                      <PackagePlus className="w-3.5 h-3.5" />
+                      <span>+ Add Product</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleAddItem}
+                      className="flex items-center gap-1.5 px-3 py-1 bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-400 border border-emerald-500/40 rounded-lg text-xs font-medium"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Item</span>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="p-3 space-y-3">
+                  {products.length === 0 && (
+                    <div className="p-3.5 bg-sky-950/40 border border-sky-800/60 rounded-xl flex items-center justify-between text-xs text-sky-300">
+                      <div className="flex items-center gap-2">
+                        <AlertCircle className="w-4 h-4 shrink-0 text-sky-400" />
+                        <span>No products registered yet. Click <strong>+ Add Product</strong> to register your products.</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openQuickProductModal()}
+                        className="px-3 py-1 bg-sky-600 hover:bg-sky-500 text-white rounded-lg font-medium shadow shrink-0"
+                      >
+                        + Add Product
+                      </button>
+                    </div>
+                  )}
+
                   {items.map((item, idx) => {
                     const lineTot = calculateLineTotal(item);
                     return (
-                      <div key={idx} className="flex items-center gap-3">
-                        <div className="flex-1">
+                      <div key={idx} className="flex items-center gap-2.5">
+                        <div className="flex-1 flex items-center gap-1.5">
                           <select
                             required
                             value={item.productId}
                             onChange={(e) => handleItemChange(idx, 'productId', e.target.value)}
-                            className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100"
+                            className="flex-1 px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100"
                           >
-                            <option value="">-- Select Product --</option>
+                            <option value="">
+                              {products.length === 0 ? '-- No Products (Click "+") --' : '-- Select Product --'}
+                            </option>
                             {products.map((pr) => (
                               <option key={pr.id} value={pr.id}>
-                                {pr.name} ({pr.code})
+                                {pr.name} ({pr.code}){pr.sku ? ` • ${pr.sku}` : ''}
                               </option>
                             ))}
                           </select>
+                          <button
+                            type="button"
+                            onClick={() => openQuickProductModal(idx)}
+                            title="Create new product"
+                            className="p-2 bg-sky-600/20 hover:bg-sky-600/40 text-sky-400 border border-sky-500/30 rounded-lg transition-colors shrink-0"
+                          >
+                            <Plus className="w-4 h-4" />
+                          </button>
                         </div>
 
                         <div className="w-32">
@@ -617,6 +777,214 @@ export const Sales: React.FC = () => {
                 <span>Print Invoice</span>
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Add Product Modal */}
+      {showQuickProductModal && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 shadow-2xl">
+            <div className="flex justify-between items-center mb-5 pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-2 text-sky-400 font-bold text-sm">
+                <PackagePlus className="w-5 h-5" />
+                <span>Add New Product</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowQuickProductModal(false)}
+                className="text-slate-400 hover:text-slate-200"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {quickProductError && (
+              <div className="mb-4 p-3 bg-rose-950/60 border border-rose-800 rounded-xl text-xs text-rose-300 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{quickProductError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleCreateQuickProduct} className="space-y-4 text-xs">
+              <div>
+                <label className="block text-slate-300 mb-1 font-medium">Product Name *</label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  value={newProdName}
+                  onChange={(e) => setNewProdName(e.target.value)}
+                  placeholder="e.g. Basmati Rice Super, Sugar Grade-A"
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 mb-1 font-medium">Product Code *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newProdCode}
+                    onChange={(e) => setNewProdCode(e.target.value)}
+                    placeholder="PRD-001"
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 mb-1 font-medium">Category / SKU</label>
+                  <input
+                    type="text"
+                    value={newProdSku}
+                    onChange={(e) => setNewProdSku(e.target.value)}
+                    placeholder="e.g. Grains, Spices, Oil"
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 placeholder-slate-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 mb-1 font-medium">Opening Stock (KG)</label>
+                  <input
+                    type="number"
+                    step="0.001"
+                    min="0"
+                    value={newProdOpeningKg}
+                    onChange={(e) => setNewProdOpeningKg(e.target.value)}
+                    placeholder="0.000"
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 mb-1 font-medium">Opening Cost / Val (Rs.)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={newProdOpeningVal}
+                    onChange={(e) => setNewProdOpeningVal(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-slate-800 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowQuickProductModal(false)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={creatingProduct}
+                  className="flex items-center gap-1.5 px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg font-medium shadow-md shadow-sky-950"
+                >
+                  <PackagePlus className="w-3.5 h-3.5" />
+                  <span>{creatingProduct ? 'Saving...' : 'Save Product'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Add Customer Modal */}
+      {showQuickCustomerModal && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 shadow-2xl">
+            <div className="flex justify-between items-center mb-5 pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-2 text-sky-400 font-bold text-sm">
+                <UserPlus className="w-5 h-5" />
+                <span>Add New Customer</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowQuickCustomerModal(false)}
+                className="text-slate-400 hover:text-slate-200"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {quickCustomerError && (
+              <div className="mb-4 p-3 bg-rose-950/60 border border-rose-800 rounded-xl text-xs text-rose-300 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{quickCustomerError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleCreateQuickCustomer} className="space-y-4 text-xs">
+              <div>
+                <label className="block text-slate-300 mb-1 font-medium">Customer / Trader Name *</label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  value={newCustName}
+                  onChange={(e) => setNewCustName(e.target.value)}
+                  placeholder="e.g. Al-Rehman Traders, Tariq Mehmood"
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 mb-1 font-medium">Customer Code *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newCustCode}
+                    onChange={(e) => setNewCustCode(e.target.value)}
+                    placeholder="CUST-001"
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 mb-1 font-medium">Phone Number</label>
+                  <input
+                    type="text"
+                    value={newCustPhone}
+                    onChange={(e) => setNewCustPhone(e.target.value)}
+                    placeholder="0300-1234567"
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 mb-1 font-medium">Address / Market Location</label>
+                <input
+                  type="text"
+                  value={newCustAddress}
+                  onChange={(e) => setNewCustAddress(e.target.value)}
+                  placeholder="e.g. Shop #14, Grain Market"
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100"
+                />
+              </div>
+
+              <div className="pt-3 border-t border-slate-800 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowQuickCustomerModal(false)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={creatingCustomer}
+                  className="flex items-center gap-1.5 px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg font-medium shadow-md shadow-sky-950"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>{creatingCustomer ? 'Saving...' : 'Save Customer'}</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

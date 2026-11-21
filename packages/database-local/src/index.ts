@@ -12,3 +12,4 @@ export * from './repositories/stock.repository.js';
 export * from './repositories/reports.repository.js';
 export * from './repositories/sync.repository.js';
 export * from './repositories/users.repository.js';
+export * from './repositories/audit.repository.js';

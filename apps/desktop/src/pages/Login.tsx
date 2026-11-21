@@ -17,7 +17,7 @@ export const Login: React.FC = () => {
   // First-run setup modal state
   const [showSetup, setShowSetup] = useState(false);
   const [setupData, setSetupData] = useState({
-    businessName: '',
+    businessName: 'خالد ارشاد کمیشن ایجنٹس',
     adminUsername: '',
     adminFullName: '',
     adminPassword: '',
@@ -76,11 +76,18 @@ export const Login: React.FC = () => {
       <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden p-8">
         {/* Brand Icon & Heading */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-sky-600/20 border border-sky-500/30 text-sky-400 mb-4 shadow-lg shadow-sky-950">
-            <Shield className="w-7 h-7" />
+          <div className="inline-flex items-center justify-center w-24 h-24 rounded-3xl bg-white border-2 border-emerald-500/40 p-1.5 mb-3 shadow-xl shadow-emerald-950/80 ring-4 ring-emerald-500/20 overflow-hidden">
+            <img src="/logo.jpg" alt="Corn Logo" className="w-full h-full object-contain" />
           </div>
-          <h1 className="text-xl font-bold text-white tracking-wide">Enterprise Trade Management</h1>
-          <p className="text-xs text-slate-400 mt-1">Offline-First Inventory & Financial Management System</p>
+          <h1 dir="rtl" className="text-2xl font-bold text-emerald-300 tracking-wide font-urdu leading-normal drop-shadow-sm py-1">
+            خالد ارشاد کمیشن ایجنٹس
+          </h1>
+          <p className="text-xs font-bold text-amber-400 tracking-wide">
+            Khalid Irshad Commission Agents
+          </p>
+          <p dir="rtl" className="text-[11px] text-emerald-400/80 mt-1 font-medium font-urdu leading-relaxed">
+            غلہ منڈی، زرعی اجناس و آڑھت مینجمنٹ سسٹم
+          </p>
         </div>
 
         {error && (
@@ -99,7 +106,7 @@ export const Login: React.FC = () => {
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="e.g. admin or employee"
-              className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700/80 rounded-xl text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-colors"
+              className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700/80 rounded-xl text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors"
             />
           </div>
 
@@ -111,16 +118,16 @@ export const Login: React.FC = () => {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Enter password"
-              className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700/80 rounded-xl text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-colors"
+              className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700/80 rounded-xl text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors"
             />
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-2.5 px-4 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-sm font-semibold tracking-wide transition-all shadow-lg shadow-sky-900/40 disabled:opacity-50 mt-2 flex items-center justify-center gap-2"
+            className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-sm font-semibold tracking-wide transition-all shadow-lg shadow-emerald-950/60 disabled:opacity-50 mt-2 flex items-center justify-center gap-2 ring-1 ring-emerald-400/30"
           >
-            <KeyRound className="w-4 h-4" />
+            <KeyRound className="w-4 h-4 text-amber-300" />
             <span>{loading ? 'Authenticating...' : 'Sign In'}</span>
           </button>
         </form>
@@ -285,7 +292,7 @@ export const Login: React.FC = () => {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg font-medium shadow-md shadow-sky-950"
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-medium shadow-md shadow-emerald-950/80 ring-1 ring-emerald-400/30"
                 >
                   {loading ? 'Initializing...' : 'Complete First-Run Setup'}
                 </button>

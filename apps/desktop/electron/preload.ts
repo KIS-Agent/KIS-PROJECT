@@ -26,9 +26,13 @@ export const electronAPI = {
 
   // Purchases
   createPurchase: (input: any) => ipcRenderer.invoke('purchases:create', input),
+  updatePurchase: (id: string, input: any) => ipcRenderer.invoke('purchases:update', { id, input }),
   listPurchases: (options?: any) => ipcRenderer.invoke('purchases:list', options),
   getPurchaseById: (id: string) => ipcRenderer.invoke('purchases:getById', id),
   cancelPurchase: (id: string) => ipcRenderer.invoke('purchases:cancel', id),
+
+  // Audit Logs (Immutable ledger)
+  listAuditLogs: (options?: any) => ipcRenderer.invoke('audits:list', options),
 
   // Vendor Payments
   recordPayment: (input: any) => ipcRenderer.invoke('payments:record', input),
@@ -90,6 +94,11 @@ export const electronAPI = {
   // System
   getDeviceInfo: () => ipcRenderer.invoke('system:getDeviceInfo'),
   setApiUrl: (url: string) => ipcRenderer.invoke('system:setApiUrl', url),
+
+  // Backend readiness
+  onBackendReady: (callback: () => void) => {
+    ipcRenderer.on('backend:ready', () => callback());
+  },
 };
 
 contextBridge.exposeInMainWorld('electronAPI', electronAPI);

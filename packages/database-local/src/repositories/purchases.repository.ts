@@ -3,6 +3,7 @@ import {
   generateUUID,
   formatDocumentNumber,
   CreatePurchaseInput,
+  UpdatePurchaseInput,
   Purchase,
   PaymentStatus,
   SyncStatus,
@@ -10,6 +11,9 @@ import {
   DocumentType,
   MovementType,
   PaymentMethod,
+  AuditLogChange,
+  formatCurrency,
+  formatKg,
 } from '@inventory/shared';
 import { calculatePurchaseTotals } from '@inventory/business-rules';
 
@@ -426,5 +430,312 @@ export class PurchasesRepository {
 
     await this.client.batch(batch, 'write');
     return true;
+  }
+
+  async updatePurchase(
+    purchaseId: string,
+    input: UpdatePurchaseInput,
+    user: { id: string; username: string; fullName?: string; role?: string },
+    deviceCode: string
+  ): Promise<Purchase> {
+    const existing = await this.getPurchaseById(purchaseId);
+    if (!existing) {
+      throw new Error(`Purchase with ID ${purchaseId} not found`);
+    }
+    if (existing.isCancelled) {
+      throw new Error(`Cannot edit cancelled purchase ${existing.docNumber}`);
+    }
+
+    const now = new Date().toISOString();
+    // Calculate new totals using existing paid amount
+    const totals = calculatePurchaseTotals(input.items, existing.paidAmountCents);
+
+    // Fetch product names for descriptive change logs
+    const prodRes = await this.client.execute(`SELECT id, name FROM products`);
+    const prodMap = new Map<string, string>();
+    for (const r of prodRes.rows) {
+      prodMap.set(String(r.id), String(r.name));
+    }
+
+    // Build diff of changes
+    const changes: AuditLogChange[] = [];
+    const changeDescriptions: string[] = [];
+
+    // Compare date
+    if (input.purchaseDate !== existing.purchaseDate) {
+      changes.push({
+        field: 'purchaseDate',
+        fieldLabel: 'Purchase Date',
+        before: existing.purchaseDate,
+        after: input.purchaseDate,
+      });
+      changeDescriptions.push(`Date changed from ${existing.purchaseDate} to ${input.purchaseDate}`);
+    }
+
+    // Compare supplier voucher
+    const oldVoucher = existing.supplierVoucherNo || '';
+    const newVoucher = input.supplierVoucherNo || '';
+    if (oldVoucher !== newVoucher) {
+      changes.push({
+        field: 'supplierVoucherNo',
+        fieldLabel: 'Supplier Bill No',
+        before: oldVoucher || '(none)',
+        after: newVoucher || '(none)',
+      });
+      changeDescriptions.push(`Supplier Bill changed from "${oldVoucher || 'none'}" to "${newVoucher || 'none'}"`);
+    }
+
+    // Compare items (rate per KG and quantity)
+    const oldItems = existing.items || [];
+    for (let i = 0; i < input.items.length; i++) {
+      const newItem = input.items[i];
+      const oldItem = oldItems[i];
+      const prodName = prodMap.get(newItem.productId) || 'Product';
+
+      if (!oldItem) {
+        changes.push({
+          field: `item_${i}`,
+          fieldLabel: `New Item: ${prodName}`,
+          before: '(none)',
+          after: `${formatKg(newItem.quantityGrams)} @ ${formatCurrency(newItem.ratePerKgCents)}/KG`,
+        });
+        changeDescriptions.push(`Added ${prodName} (${formatKg(newItem.quantityGrams)} @ ${formatCurrency(newItem.ratePerKgCents)}/KG)`);
+      } else {
+        if (oldItem.productId !== newItem.productId) {
+          const oldProdName = prodMap.get(oldItem.productId) || 'Product';
+          changes.push({
+            field: `item_${i}_product`,
+            fieldLabel: 'Product',
+            before: oldProdName,
+            after: prodName,
+          });
+          changeDescriptions.push(`Product changed from ${oldProdName} to ${prodName}`);
+        }
+
+        if (oldItem.ratePerKgCents !== newItem.ratePerKgCents) {
+          changes.push({
+            field: `item_${i}_rate`,
+            fieldLabel: `${prodName} Rate`,
+            before: formatCurrency(oldItem.ratePerKgCents),
+            after: formatCurrency(newItem.ratePerKgCents),
+            unit: 'Rs/KG',
+          });
+          changeDescriptions.push(
+            `${prodName} price from ${formatCurrency(oldItem.ratePerKgCents)} to ${formatCurrency(newItem.ratePerKgCents)} / KG`
+          );
+        }
+
+        if (oldItem.quantityGrams !== newItem.quantityGrams) {
+          changes.push({
+            field: `item_${i}_qty`,
+            fieldLabel: `${prodName} Quantity`,
+            before: formatKg(oldItem.quantityGrams),
+            after: formatKg(newItem.quantityGrams),
+            unit: 'KG',
+          });
+          changeDescriptions.push(
+            `${prodName} quantity from ${formatKg(oldItem.quantityGrams)} to ${formatKg(newItem.quantityGrams)}`
+          );
+        }
+      }
+    }
+
+    if (oldItems.length > input.items.length) {
+      for (let i = input.items.length; i < oldItems.length; i++) {
+        const removed = oldItems[i];
+        const oldProdName = prodMap.get(removed.productId) || 'Product';
+        changes.push({
+          field: `item_${i}_removed`,
+          fieldLabel: `Removed Item: ${oldProdName}`,
+          before: `${formatKg(removed.quantityGrams)} @ ${formatCurrency(removed.ratePerKgCents)}/KG`,
+          after: '(removed)',
+        });
+        changeDescriptions.push(`Removed ${oldProdName}`);
+      }
+    }
+
+    // Compare totals
+    if (existing.totalAmountCents !== totals.totalAmountCents) {
+      changes.push({
+        field: 'totalAmountCents',
+        fieldLabel: 'Total Amount',
+        before: formatCurrency(existing.totalAmountCents),
+        after: formatCurrency(totals.totalAmountCents),
+      });
+      changeDescriptions.push(
+        `Total amount from ${formatCurrency(existing.totalAmountCents)} to ${formatCurrency(totals.totalAmountCents)}`
+      );
+    }
+
+    if (existing.remainingAmountCents !== totals.remainingAmountCents) {
+      changes.push({
+        field: 'remainingAmountCents',
+        fieldLabel: 'Remaining Balance',
+        before: formatCurrency(existing.remainingAmountCents),
+        after: formatCurrency(totals.remainingAmountCents),
+      });
+    }
+
+    const vendorName = existing.vendorName || 'vendor';
+    const rolePrefix = user.role === 'EMPLOYEE' ? 'staff' : (user.role?.toLowerCase() || 'user');
+    const mainSummary = changeDescriptions.length > 0
+      ? `${rolePrefix}: ${user.username} edited buying from ${vendorName} (${changeDescriptions.join(', ')})`
+      : `${rolePrefix}: ${user.username} edited buying from ${vendorName} (doc: ${existing.docNumber})`;
+
+    const auditId = generateUUID();
+    const batch: Array<{ sql: string; args: any[] }> = [];
+
+    // 1. Update purchase header
+    batch.push({
+      sql: `
+        UPDATE purchases
+        SET supplier_voucher_no = ?, purchase_date = ?, notes = ?,
+            total_amount_cents = ?, remaining_amount_cents = ?, payment_status = ?,
+            updated_at = ?
+        WHERE id = ?
+      `,
+      args: [
+        input.supplierVoucherNo || null,
+        input.purchaseDate,
+        input.notes || null,
+        totals.totalAmountCents,
+        totals.remainingAmountCents,
+        totals.paymentStatus,
+        now,
+        purchaseId,
+      ],
+    });
+
+    // 2. Clear old items and insert updated items
+    batch.push({
+      sql: `DELETE FROM purchase_items WHERE purchase_id = ?`,
+      args: [purchaseId],
+    });
+
+    // Clear old stock movements for this purchase and re-record
+    batch.push({
+      sql: `DELETE FROM stock_movements WHERE reference_doc_type = 'PURCHASE' AND reference_doc_id = ?`,
+      args: [purchaseId],
+    });
+
+    for (const item of totals.lines) {
+      const itemId = generateUUID();
+      const inputItem = input.items.find(
+        (i) => i.quantityGrams === item.quantityGrams && i.ratePerKgCents === item.ratePerKgCents
+      ) || input.items[0];
+
+      batch.push({
+        sql: `
+          INSERT INTO purchase_items (id, purchase_id, product_id, quantity_grams, rate_per_kg_cents, line_total_cents)
+          VALUES (?, ?, ?, ?, ?, ?)
+        `,
+        args: [
+          itemId,
+          purchaseId,
+          inputItem.productId,
+          item.quantityGrams,
+          item.ratePerKgCents,
+          item.lineTotalCents,
+        ],
+      });
+
+      batch.push({
+        sql: `
+          INSERT INTO stock_movements (
+            id, product_id, movement_type, quantity_grams, unit_cost_cents,
+            reference_doc_type, reference_doc_id, reference_doc_no, notes, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `,
+        args: [
+          generateUUID(),
+          inputItem.productId,
+          MovementType.PURCHASE,
+          item.quantityGrams,
+          item.ratePerKgCents,
+          DocumentType.PURCHASE,
+          purchaseId,
+          existing.docNumber,
+          `Purchase ${existing.docNumber} (revised)`,
+          now,
+        ],
+      });
+    }
+
+    // 3. Insert immutable audit log entry
+    const auditDetails = {
+      username: user.username,
+      userFullName: user.fullName,
+      userRole: user.role,
+      docNumber: existing.docNumber,
+      vendorName,
+      summary: mainSummary,
+      reason: input.reason || 'Staff purchase revision',
+      changes,
+      before: {
+        totalAmountCents: existing.totalAmountCents,
+        remainingAmountCents: existing.remainingAmountCents,
+        purchaseDate: existing.purchaseDate,
+        supplierVoucherNo: existing.supplierVoucherNo,
+        items: existing.items,
+      },
+      after: {
+        totalAmountCents: totals.totalAmountCents,
+        remainingAmountCents: totals.remainingAmountCents,
+        purchaseDate: input.purchaseDate,
+        supplierVoucherNo: input.supplierVoucherNo,
+        items: totals.lines,
+      },
+    };
+
+    batch.push({
+      sql: `
+        INSERT INTO audit_logs (id, user_id, action, entity_type, entity_id, details, created_at)
+        VALUES (?, ?, 'UPDATE', 'purchase', ?, ?, ?)
+      `,
+      args: [
+        auditId,
+        user.id,
+        purchaseId,
+        JSON.stringify(auditDetails),
+        now,
+      ],
+    });
+
+    // 4. Record sync outbox operation
+    batch.push({
+      sql: `
+        INSERT INTO sync_outbox (
+          id, operation_id, device_id, operation_type, entity_type,
+          entity_id, payload, attempts, status, created_at
+        ) VALUES (?, ?, ?, ?, 'purchase', ?, ?, 0, 'PENDING', ?)
+      `,
+      args: [
+        generateUUID(),
+        generateUUID(),
+        deviceCode,
+        OperationType.UPDATE_PURCHASE,
+        purchaseId,
+        JSON.stringify({
+          purchaseId,
+          docNumber: existing.docNumber,
+          supplierVoucherNo: input.supplierVoucherNo,
+          purchaseDate: input.purchaseDate,
+          items: input.items,
+          totalAmountCents: totals.totalAmountCents,
+          remainingAmountCents: totals.remainingAmountCents,
+          paymentStatus: totals.paymentStatus,
+          notes: input.notes,
+          userId: user.id,
+          reason: input.reason,
+          auditDetails,
+          updatedAt: now,
+        }),
+        now,
+      ],
+    });
+
+    await this.client.batch(batch, 'write');
+
+    return (await this.getPurchaseById(purchaseId))!;
   }
 }

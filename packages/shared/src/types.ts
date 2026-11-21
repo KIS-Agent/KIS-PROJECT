@@ -308,6 +308,54 @@ export interface CustomerAccountSummary {
   advanceCents: number;
 }
 
+export interface AuditLogChange {
+  field: string;
+  fieldLabel: string;
+  before: any;
+  after: any;
+  unit?: string;
+}
+
+export interface AuditLogDetails {
+  username?: string;
+  userFullName?: string;
+  userRole?: string;
+  summary?: string;
+  reason?: string;
+  entityName?: string;
+  vendorName?: string;
+  docNumber?: string;
+  changes?: AuditLogChange[];
+  before?: any;
+  after?: any;
+}
+
+export interface AuditLog {
+  id: string;
+  userId?: string;
+  username?: string;
+  userFullName?: string;
+  userRole?: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  details?: AuditLogDetails;
+  createdAt: string;
+}
+
+export interface UpdatePurchaseInput {
+  vendorId?: string;
+  supplierVoucherNo?: string;
+  purchaseDate: string;
+  notes?: string;
+  items: Array<{
+    productId: string;
+    quantityGrams: number;
+    ratePerKgCents: number;
+  }>;
+  reason?: string;
+}
+
 export interface FinancialSummary {
   periodStart: string;
   periodEnd: string;

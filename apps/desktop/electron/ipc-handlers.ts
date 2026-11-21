@@ -25,6 +25,7 @@ import {
   ReportsRepository,
   SyncRepository,
   UsersRepository,
+  AuditRepository,
 } from '@inventory/database-local';
 import { DesktopSyncWorker, SyncWorkerState } from './sync-worker.js';
 import { BackupManager } from './backup-manager.js';
@@ -41,6 +42,7 @@ export interface AppRepositories {
   reports: ReportsRepository;
   sync: SyncRepository;
   users: UsersRepository;
+  audit: AuditRepository;
 }
 
 export function registerIpcHandlers(
@@ -237,6 +239,11 @@ export function registerIpcHandlers(
     return await repos.purchases.createPurchase(input, user.id, deviceCode, canMakePayment);
   });
 
+  ipcMain.handle('purchases:update', async (_e, { id, input }) => {
+    const user = requireUser();
+    return await repos.purchases.updatePurchase(id, input, user, deviceCode);
+  });
+
   ipcMain.handle('purchases:list', async (_e, options) => {
     requireUser();
     return await repos.purchases.listPurchases(options);
@@ -250,6 +257,12 @@ export function registerIpcHandlers(
   ipcMain.handle('purchases:cancel', async (_e, id: string) => {
     const user = requireAdmin();
     return await repos.purchases.cancelPurchase(id, user.id, deviceCode);
+  });
+
+  // --- Audit Logs Handlers (Tamper-proof, append-only ledger) ---
+  ipcMain.handle('audits:list', async (_e, options) => {
+    requireUser();
+    return await repos.audit.listAuditLogs(options);
   });
 
   // --- Vendor Payments Handlers (Admin Only) ---

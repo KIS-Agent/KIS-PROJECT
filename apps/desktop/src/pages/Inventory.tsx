@@ -233,7 +233,7 @@ export const Inventory: React.FC = () => {
               <thead>
                 <tr className="border-b border-slate-800 bg-slate-900/80 text-slate-400 font-medium">
                   <th className="py-3 px-4">Product Name</th>
-                  <th className="py-3 px-4">SKU</th>
+                  <th className="py-3 px-4">Category / SKU</th>
                   <th className="py-3 px-4 text-right">Opening (KG)</th>
                   <th className="py-3 px-4 text-right">Purchased (KG)</th>
                   <th className="py-3 px-4 text-right">Sold (KG)</th>
@@ -277,7 +277,28 @@ export const Inventory: React.FC = () => {
                 {filteredStock.length === 0 && (
                   <tr>
                     <td colSpan={9} className="py-12 text-center text-slate-500">
-                      {loading ? 'Loading stock...' : 'No inventory records found.'}
+                      {loading ? (
+                        'Loading stock...'
+                      ) : (
+                        <div className="flex flex-col items-center justify-center gap-3">
+                          <PackagePlus className="w-10 h-10 text-slate-600" />
+                          <div className="text-sm font-medium text-slate-300">No products registered yet</div>
+                          <p className="text-xs text-slate-500 max-w-sm">
+                            Add your commodities, raw goods, or packaged items (e.g. Rice, Wheat, Sugar, Spices) to track stock and costs.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              resetProductForm();
+                              setShowProductModal(true);
+                            }}
+                            className="mt-1 flex items-center gap-2 px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-semibold shadow-md shadow-sky-950 transition-colors"
+                          >
+                            <Plus className="w-4 h-4" />
+                            <span>Add Your First Product</span>
+                          </button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 )}
@@ -385,12 +406,12 @@ export const Inventory: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-300 mb-1 font-medium">SKU / Barcode</label>
+                  <label className="block text-slate-300 mb-1 font-medium">Product Category / SKU</label>
                   <input
                     type="text"
                     value={sku}
                     onChange={(e) => setSku(e.target.value)}
-                    placeholder="Optional SKU"
+                    placeholder="e.g. Grains, Spices, Oil, Pulses"
                     className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100"
                   />
                 </div>

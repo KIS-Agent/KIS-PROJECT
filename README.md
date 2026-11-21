@@ -88,7 +88,8 @@ inventory-management/
 ### Prerequisites
 - Node.js LTS (v20+ or v22+)
 - pnpm (v9+ or v10+)
-- PostgreSQL 14+ (optional for local standalone client testing; required for central API)
+- PostgreSQL 14+ (required for the central API; desktop runs fully offline without it)
+- Windows 10/11 x64
 
 ### 1. Installation
 ```bash
@@ -108,15 +109,55 @@ pnpm test
 ```
 *77/77 tests passing (calculations, local SQLite atomic repositories, and multi-device sync with in-memory Postgres).*
 
-### 4. Start the Application
-- **API Server**:
+### 4. Configure PostgreSQL (required for the API)
+
+**Option A — Automated setup (recommended)**
+```powershell
+# Run from an elevated (Administrator) PowerShell in the project root:
+.\scripts\setup-postgres.ps1
+```
+This script will:
+1. Prompt for your PostgreSQL `postgres` user password
+2. Create the `inventory_central` database if it doesn't exist
+3. Write the correct `DATABASE_URL` into `.env` automatically
+
+**Option B — Manual setup**
+1. Open `C:\Projects\InventoryManagement\.env`
+2. Replace the `DATABASE_URL` line:
+   ```env
+   DATABASE_URL=postgresql://postgres:YourActualPassword@localhost:5432/inventory_central
+   ```
+3. Create the database in psql or pgAdmin:
+   ```sql
+   CREATE DATABASE inventory_central;
+   ```
+
+### 5. Start the Application
+- **Central API Server** (requires PostgreSQL):
   ```bash
   pnpm --filter @inventory/api dev
   ```
-- **Desktop Application**:
+  Starts on `http://localhost:4000`. On first run, schema migration runs automatically.
+
+- **Desktop Application** (fully offline without API):
   ```bash
   pnpm --filter @inventory/desktop dev
   ```
+  Opens the Electron window. On first launch you will be prompted with the **First-Run Setup** wizard to create your business profile and initial administrator account. No default passwords are ever shipped.
+
+### 6. First-Run Setup Flow
+When the desktop app starts for the first time (empty local database), it shows the **Setup** modal:
+
+| Field | Example |
+|---|---|
+| Trading Business Name | `Al-Madina Trading Co.` |
+| Admin Full Name | `Mohammad Faizan` |
+| Admin Username | `admin` |
+| Master Password (min 8 chars) | *(your secure choice)* |
+| Terminal Device Code | `PC01` |
+| Device Name / Location | `Main Counter PC` |
+
+> **Important:** Store the administrator password securely. There is no "forgot password" for local offline accounts.
 
 ---
 

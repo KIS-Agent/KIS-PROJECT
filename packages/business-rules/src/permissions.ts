@@ -4,7 +4,9 @@ export interface RolePermissions {
   canViewDashboard: boolean;
   canViewPurchases: boolean;
   canCreatePurchase: boolean;
+  canEditPurchase: boolean;
   canCancelPurchase: boolean;
+  canViewAudits: boolean;
   canViewSales: boolean;
   canCreateSale: boolean;
   canCancelSale: boolean;
@@ -33,7 +35,9 @@ export const ROLE_PERMISSIONS: Record<UserRole, RolePermissions> = {
     canViewDashboard: true,
     canViewPurchases: true,
     canCreatePurchase: true,
+    canEditPurchase: true,
     canCancelPurchase: true,
+    canViewAudits: true,
     canViewSales: true,
     canCreateSale: true,
     canCancelSale: true,
@@ -60,13 +64,15 @@ export const ROLE_PERMISSIONS: Record<UserRole, RolePermissions> = {
     canViewDashboard: false,
     canViewPurchases: true, // Authorized purchase history
     canCreatePurchase: true,
+    canEditPurchase: true, // Staff can edit purchase file
     canCancelPurchase: false,
+    canViewAudits: true, // Staff can view audit records
     canViewSales: false,
     canCreateSale: false,
     canCancelSale: false,
     canViewVendors: true, // For vendor selection in purchasing
     canManageVendors: false,
-    canViewVendorBalances: false,
+    canViewVendorBalances: true, // Allow staff to see vendor balances
     canMakeVendorPayments: false,
     canViewCustomers: false,
     canManageCustomers: false,
@@ -105,6 +111,7 @@ export function isEntityVisibleForRole(entityType: string, role: UserRole): bool
     'party', // Note: parties synced to employee must have customer financials sanitized
     'purchase',
     'purchase_item',
+    'audit_log',
   ];
 
   return allowedEmployeeEntities.includes(entityType.toLowerCase());
