@@ -3,6 +3,16 @@ import { Pool } from 'pg';
 export const PG_INIT_DDL = `
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
+CREATE TABLE IF NOT EXISTS server_users (
+  id UUID PRIMARY KEY,
+  username VARCHAR(100) NOT NULL UNIQUE,
+  full_name VARCHAR(200) NOT NULL,
+  password_hash TEXT NOT NULL,
+  role VARCHAR(30) NOT NULL,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS registered_devices (
   id UUID PRIMARY KEY,
   device_code VARCHAR(20) NOT NULL UNIQUE,

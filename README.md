@@ -107,30 +107,16 @@ pnpm -r run build
 ```bash
 pnpm test
 ```
-*77/77 tests passing (calculations, local SQLite atomic repositories, and multi-device sync with in-memory Postgres).*
+*78/78 tests passing (calculations, local SQLite atomic repositories, staff purchase edits & immutable audit trails, and multi-device sync).*
 
-### 4. Configure PostgreSQL (required for the API)
+### 4. Configure PostgreSQL (Local or Supabase Cloud)
 
-**Option A — Automated setup (recommended)**
-```powershell
-# Run from an elevated (Administrator) PowerShell in the project root:
-.\scripts\setup-postgres.ps1
+The backend supports both local PostgreSQL and Supabase Cloud PostgreSQL.
+Your project is configured with your Supabase Cloud PostgreSQL database in `.env`:
+```env
+DATABASE_URL=postgresql://postgres.cbfxwnufobtcfpcebpjp:Supabase%2312345@aws-0-ap-northeast-1.pooler.supabase.com:5432/postgres
 ```
-This script will:
-1. Prompt for your PostgreSQL `postgres` user password
-2. Create the `inventory_central` database if it doesn't exist
-3. Write the correct `DATABASE_URL` into `.env` automatically
-
-**Option B — Manual setup**
-1. Open `C:\Projects\InventoryManagement\.env`
-2. Replace the `DATABASE_URL` line:
-   ```env
-   DATABASE_URL=postgresql://postgres:YourActualPassword@localhost:5432/inventory_central
-   ```
-3. Create the database in psql or pgAdmin:
-   ```sql
-   CREATE DATABASE inventory_central;
-   ```
+*Note: The password `Supabase#12345` uses `%23` for `#` to conform to URI standards. SSL is automatically negotiated with Supabase.*
 
 ### 5. Start the Application
 - **Central API Server** (requires PostgreSQL):

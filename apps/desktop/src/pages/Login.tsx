@@ -72,60 +72,60 @@ export const Login: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 flex flex-col justify-center items-center p-4 select-none">
-      <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden p-8">
+    <div className="min-h-screen bg-[#F4F7F4] flex flex-col justify-center items-center p-4 select-none">
+      <div className="w-full max-w-md bg-white border border-slate-200/80 rounded-2xl shadow-xl overflow-hidden p-8">
         {/* Brand Icon & Heading */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-24 h-24 rounded-3xl bg-white border-2 border-emerald-500/40 p-1.5 mb-3 shadow-xl shadow-emerald-950/80 ring-4 ring-emerald-500/20 overflow-hidden">
+          <div className="inline-flex items-center justify-center w-24 h-24 rounded-3xl bg-white border-2 border-emerald-500/40 p-1.5 mb-3 shadow-lg shadow-emerald-950/10 ring-4 ring-emerald-500/10 overflow-hidden">
             <img src="/logo.jpg" alt="Corn Logo" className="w-full h-full object-contain" />
           </div>
-          <h1 dir="rtl" className="text-2xl font-bold text-emerald-300 tracking-wide font-urdu leading-normal drop-shadow-sm py-1">
+          <h1 dir="rtl" className="text-2xl font-bold text-[#14532D] tracking-wide font-urdu leading-normal drop-shadow-sm py-1">
             خالد ارشاد کمیشن ایجنٹس
           </h1>
-          <p className="text-xs font-bold text-amber-400 tracking-wide">
+          <p className="text-xs font-bold text-[#B45309] tracking-wide">
             Khalid Irshad Commission Agents
           </p>
-          <p dir="rtl" className="text-[11px] text-emerald-400/80 mt-1 font-medium font-urdu leading-relaxed">
+          <p dir="rtl" className="text-[11px] text-[#166534] mt-1 font-medium font-urdu leading-relaxed">
             غلہ منڈی، زرعی اجناس و آڑھت مینجمنٹ سسٹم
           </p>
         </div>
 
         {error && (
-          <div className="mb-6 p-3 bg-rose-950/60 border border-rose-800/80 rounded-xl flex items-center gap-2.5 text-xs text-rose-300">
-            <AlertCircle className="w-4 h-4 shrink-0" />
+          <div className="mb-6 p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-center gap-2.5 text-xs text-rose-700">
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
             <span>{error}</span>
           </div>
         )}
 
         <form onSubmit={handleLogin} className="space-y-4">
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">Username</label>
+            <label className="block text-xs font-medium text-slate-700 mb-1.5">Username</label>
             <input
               type="text"
               required
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="e.g. admin or employee"
-              className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700/80 rounded-xl text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors"
+              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-600 focus:bg-white focus:ring-1 focus:ring-emerald-600 transition-colors"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">Password</label>
+            <label className="block text-xs font-medium text-slate-700 mb-1.5">Password</label>
             <input
               type="password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Enter password"
-              className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700/80 rounded-xl text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors"
+              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-600 focus:bg-white focus:ring-1 focus:ring-emerald-600 transition-colors"
             />
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-sm font-semibold tracking-wide transition-all shadow-lg shadow-emerald-950/60 disabled:opacity-50 mt-2 flex items-center justify-center gap-2 ring-1 ring-emerald-400/30"
+            className="w-full py-2.5 px-4 bg-[#15803D] hover:bg-[#166534] text-white rounded-xl text-sm font-semibold tracking-wide transition-all shadow-md shadow-emerald-950/20 disabled:opacity-50 mt-2 flex items-center justify-center gap-2"
           >
             <KeyRound className="w-4 h-4 text-amber-300" />
             <span>{loading ? 'Authenticating...' : 'Sign In'}</span>
@@ -133,11 +133,11 @@ export const Login: React.FC = () => {
         </form>
 
         {/* Footer Actions: First Run & Server URL config */}
-        <div className="mt-8 pt-6 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400">
+        <div className="mt-8 pt-6 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
           <button
             type="button"
             onClick={() => setShowSetup(true)}
-            className="hover:text-sky-400 flex items-center gap-1.5 transition-colors"
+            className="hover:text-[#15803D] flex items-center gap-1.5 transition-colors font-medium"
           >
             <UserPlus className="w-3.5 h-3.5" />
             <span>First-Run Setup</span>
@@ -146,7 +146,7 @@ export const Login: React.FC = () => {
           <button
             type="button"
             onClick={() => setShowServerConfig(!showServerConfig)}
-            className="hover:text-sky-400 flex items-center gap-1.5 transition-colors"
+            className="hover:text-[#15803D] flex items-center gap-1.5 transition-colors font-medium"
           >
             <Server className="w-3.5 h-3.5" />
             <span>Server Settings</span>

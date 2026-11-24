@@ -32,7 +32,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode; adminOnly?: boolean 
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400 text-xs font-mono">
+      <div className="min-h-screen bg-[#F4F7F4] flex items-center justify-center text-slate-500 text-xs font-mono">
         Loading system environment...
       </div>
     );

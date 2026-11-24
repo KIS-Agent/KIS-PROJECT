@@ -10,8 +10,21 @@ export interface ServerDbInstance {
 }
 
 export async function createServerDatabase(connectionString?: string): Promise<ServerDbInstance> {
+  const connStr =
+    connectionString ||
+    process.env.DATABASE_URL ||
+    'postgresql://postgres:postgres@localhost:5432/inventory_central';
+
+  const isRemote =
+    connStr.includes('supabase.co') ||
+    connStr.includes('supabase.com') ||
+    connStr.includes('amazonaws.com') ||
+    connStr.includes('sslmode=require') ||
+    process.env.DATABASE_SSL === 'true';
+
   const pool = new Pool({
-    connectionString: connectionString || process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/inventory_central',
+    connectionString: connStr,
+    ...(isRemote ? { ssl: { rejectUnauthorized: false } } : {}),
   });
 
   await runPostgresMigrations(pool);

@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog } from 'electron';
+import { fork, ChildProcess } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -28,6 +29,48 @@ const currentDir = typeof __dirname !== 'undefined'
 
 let mainWindow: BrowserWindow | null = null;
 let syncWorker: DesktopSyncWorker | null = null;
+let apiProcess: ChildProcess | null = null;
+
+async function ensureApiServerRunning(apiUrl: string): Promise<void> {
+  try {
+    const controller = new AbortController();
+    const t = setTimeout(() => controller.abort(), 1000);
+    const res = await fetch(`${apiUrl}/health`, { signal: controller.signal });
+    clearTimeout(t);
+    if (res.ok) {
+      console.log(`[main] Central API server is already online at ${apiUrl}`);
+      return;
+    }
+  } catch {
+    // API not responding, launch background API service
+  }
+
+  const candidatePaths = [
+    path.resolve(currentDir, '../../api/dist/index.js'),
+    path.resolve(currentDir, '../../../apps/api/dist/index.js'),
+    path.resolve(process.cwd(), 'apps/api/dist/index.js'),
+  ];
+
+  const apiPath = candidatePaths.find((p) => fs.existsSync(p));
+  if (apiPath) {
+    console.log(`[main] Launching background Central Sync API from: ${apiPath}`);
+    try {
+      apiProcess = fork(apiPath, [], {
+        env: { ...process.env, PORT: '5000', HOST: '0.0.0.0' },
+        stdio: 'inherit',
+      });
+      apiProcess.on('error', (err) => {
+        console.error('[main] Background API process error:', err);
+      });
+      apiProcess.on('exit', (code, signal) => {
+        console.log(`[main] Background API process terminated (${code}, ${signal})`);
+        apiProcess = null;
+      });
+    } catch (spawnErr) {
+      console.error('[main] Could not launch background API process:', spawnErr);
+    }
+  }
+}
 
 async function createWindow() {
   const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
@@ -98,7 +141,10 @@ async function createWindow() {
     };
 
     const deviceCode = process.env.DEVICE_CODE || 'PC01';
-    const apiUrl = process.env.VITE_API_URL || 'http://localhost:4000';
+    const apiUrl = process.env.VITE_API_URL || 'http://localhost:5000';
+
+    // Ensure the central sync server is running and accessible
+    await ensureApiServerRunning(apiUrl);
 
     syncWorker = new DesktopSyncWorker(repos.sync, apiUrl, deviceCode);
     const backupManager = new BackupManager(dbUrl, client, userDataDir);
@@ -135,6 +181,10 @@ app.whenReady().then(createWindow).catch((err) => {
 app.on('window-all-closed', () => {
   if (syncWorker) {
     syncWorker.stop();
+  }
+  if (apiProcess) {
+    apiProcess.kill();
+    apiProcess = null;
   }
   if (process.platform !== 'darwin') {
     app.quit();

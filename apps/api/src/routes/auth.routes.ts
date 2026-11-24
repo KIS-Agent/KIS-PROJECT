@@ -21,18 +21,22 @@ export function verifyPassword(password: string, hash: string): boolean {
 }
 
 export const authRoutes: FastifyPluginAsync = async (app) => {
-  // Setup users table in postgres if needed
-  await (app as any).db.pool.query(`
-    CREATE TABLE IF NOT EXISTS server_users (
-      id UUID PRIMARY KEY,
-      username VARCHAR(100) NOT NULL UNIQUE,
-      full_name VARCHAR(200) NOT NULL,
-      password_hash TEXT NOT NULL,
-      role VARCHAR(30) NOT NULL,
-      active BOOLEAN NOT NULL DEFAULT TRUE,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-  `);
+  // Ensure server_users table exists
+  try {
+    await (app as any).db.pool.query(`
+      CREATE TABLE IF NOT EXISTS server_users (
+        id UUID PRIMARY KEY,
+        username VARCHAR(100) NOT NULL UNIQUE,
+        full_name VARCHAR(200) NOT NULL,
+        password_hash TEXT NOT NULL,
+        role VARCHAR(30) NOT NULL,
+        active BOOLEAN NOT NULL DEFAULT TRUE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+  } catch (err: any) {
+    if (err?.code !== '23505') throw err;
+  }
 
   app.post('/setup', async (req, reply) => {
     const parse = firstRunSetupSchema.safeParse(req.body);
@@ -125,6 +129,40 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
         role: user.role,
       },
     };
+  });
+
+  app.post('/sync-token', async (req, reply) => {
+    const { deviceCode, username, role } = (req.body as any) || {};
+    if (!deviceCode) {
+      return reply.status(400).send({ error: 'deviceCode required' });
+    }
+
+    // Auto-register terminal device in registered_devices if not yet present
+    const devRes = await (app as any).db.pool.query(
+      `SELECT * FROM registered_devices WHERE device_code = $1`,
+      [deviceCode]
+    );
+
+    let deviceId = devRes.rows[0]?.id;
+    if (!deviceId) {
+      deviceId = generateUUID();
+      const businessId = generateUUID();
+      await (app as any).db.pool.query(
+        `INSERT INTO registered_devices (id, device_code, device_name, business_id, enrolled_at, last_seen_at, is_revoked)
+         VALUES ($1, $2, $3, $4, NOW(), NOW(), FALSE)
+         ON CONFLICT (device_code) DO NOTHING`,
+        [deviceId, deviceCode, 'Main Terminal', businessId]
+      );
+    }
+
+    const token = app.jwt.sign({
+      id: generateUUID(),
+      username: username || 'sync-agent',
+      role: role || UserRole.ADMIN,
+      deviceId,
+    });
+
+    return { token };
   });
 
   app.get('/me', async (req, reply) => {

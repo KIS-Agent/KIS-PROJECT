@@ -223,6 +223,116 @@ export class CentralSyncEngine {
               );
             }
           }
+        } else if (op.operationType === OperationType.UPDATE_PURCHASE) {
+          await client.query(
+            `
+            UPDATE purchases
+            SET supplier_voucher_no = $1, purchase_date = $2, notes = $3,
+                total_amount_cents = $4, remaining_amount_cents = $5, payment_status = $6,
+                updated_at = NOW()
+            WHERE id = $7
+          `,
+            [
+              payload.supplierVoucherNo || null,
+              payload.purchaseDate,
+              payload.notes || null,
+              payload.totalAmountCents,
+              payload.remainingAmountCents,
+              payload.paymentStatus,
+              payload.purchaseId || op.entityId,
+            ]
+          );
+
+          await client.query(`DELETE FROM purchase_items WHERE purchase_id = $1`, [payload.purchaseId || op.entityId]);
+          await client.query(`DELETE FROM stock_movements WHERE reference_doc_type = 'PURCHASE' AND reference_doc_id = $1`, [payload.purchaseId || op.entityId]);
+
+          if (payload.items && Array.isArray(payload.items)) {
+            for (const itm of payload.items) {
+              const lineTotal = Math.round((itm.quantityGrams * itm.ratePerKgCents) / 1000);
+              await client.query(
+                `
+                INSERT INTO purchase_items (id, purchase_id, product_id, quantity_grams, rate_per_kg_cents, line_total_cents)
+                VALUES ($1, $2, $3, $4, $5, $6)
+              `,
+                [
+                  generateUUID(),
+                  payload.purchaseId || op.entityId,
+                  itm.productId,
+                  itm.quantityGrams,
+                  itm.ratePerKgCents,
+                  lineTotal,
+                ]
+              );
+
+              await client.query(
+                `
+                INSERT INTO stock_movements (
+                  id, product_id, movement_type, quantity_grams, unit_cost_cents,
+                  reference_doc_type, reference_doc_id, reference_doc_no, notes, created_at
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
+              `,
+                [
+                  generateUUID(),
+                  itm.productId,
+                  MovementType.PURCHASE,
+                  itm.quantityGrams,
+                  itm.ratePerKgCents,
+                  DocumentType.PURCHASE,
+                  payload.purchaseId || op.entityId,
+                  payload.docNumber,
+                  `Purchase ${payload.docNumber} (revised)`,
+                ]
+              );
+            }
+          }
+        } else if (op.operationType === OperationType.CANCEL_PURCHASE) {
+          await client.query(
+            `UPDATE purchases SET is_cancelled = TRUE, updated_at = NOW() WHERE id = $1`,
+            [payload.purchaseId || op.entityId]
+          );
+        } else if (op.operationType === OperationType.RECORD_VENDOR_PAYMENT) {
+          await client.query(
+            `
+            INSERT INTO vendor_payments (
+              id, doc_number, vendor_id, payment_date, amount_cents,
+              payment_method, reference_no, notes, created_by_user_id, created_at
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
+            ON CONFLICT (id) DO NOTHING
+          `,
+            [
+              payload.paymentId || op.entityId,
+              payload.docNumber,
+              payload.vendorId,
+              payload.paymentDate,
+              payload.amountCents,
+              payload.paymentMethod || 'CASH',
+              payload.referenceNo || null,
+              payload.notes || null,
+              payload.userId,
+            ]
+          );
+          if (payload.allocations && Array.isArray(payload.allocations)) {
+            for (const alloc of payload.allocations) {
+              await client.query(
+                `
+                INSERT INTO vendor_payment_allocations (id, payment_id, purchase_id, allocated_amount_cents)
+                VALUES ($1, $2, $3, $4)
+              `,
+                [generateUUID(), payload.paymentId || op.entityId, alloc.purchaseId, alloc.allocatedAmountCents]
+              );
+              await client.query(
+                `
+                UPDATE purchases
+                SET paid_amount_cents = paid_amount_cents + $1,
+                    remaining_amount_cents = GREATEST(0, remaining_amount_cents - $1),
+                    payment_status = CASE WHEN remaining_amount_cents - $1 <= 0 THEN 'PAID' ELSE 'PARTIALLY_PAID' END,
+                    updated_at = NOW()
+                WHERE id = $2
+              `,
+                [alloc.allocatedAmountCents, alloc.purchaseId]
+              );
+            }
+          }
         } else if (op.operationType === OperationType.CREATE_SALE) {
           // Central stock availability check
           for (const itm of payload.items || []) {
@@ -310,6 +420,54 @@ export class CentralSyncEngine {
               );
             }
           }
+        } else if (op.operationType === OperationType.RECORD_CUSTOMER_RECEIPT) {
+          await client.query(
+            `
+            INSERT INTO customer_receipts (
+              id, doc_number, customer_id, receipt_date, amount_cents,
+              payment_method, reference_no, notes, created_by_user_id, created_at
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
+            ON CONFLICT (id) DO NOTHING
+          `,
+            [
+              payload.receiptId || op.entityId,
+              payload.docNumber,
+              payload.customerId,
+              payload.receiptDate,
+              payload.amountCents,
+              payload.paymentMethod || 'CASH',
+              payload.referenceNo || null,
+              payload.notes || null,
+              payload.userId,
+            ]
+          );
+          if (payload.allocations && Array.isArray(payload.allocations)) {
+            for (const alloc of payload.allocations) {
+              await client.query(
+                `
+                INSERT INTO customer_receipt_allocations (id, receipt_id, sale_id, allocated_amount_cents)
+                VALUES ($1, $2, $3, $4)
+              `,
+                [generateUUID(), payload.receiptId || op.entityId, alloc.saleId, alloc.allocatedAmountCents]
+              );
+              await client.query(
+                `
+                UPDATE sales
+                SET received_amount_cents = received_amount_cents + $1,
+                    remaining_amount_cents = GREATEST(0, remaining_amount_cents - $1),
+                    payment_status = CASE WHEN remaining_amount_cents - $1 <= 0 THEN 'PAID' ELSE 'PARTIALLY_PAID' END,
+                    updated_at = NOW()
+                WHERE id = $2
+              `,
+                [alloc.allocatedAmountCents, alloc.saleId]
+              );
+            }
+          }
+        } else if (op.operationType === OperationType.CANCEL_SALE) {
+          await client.query(
+            `UPDATE sales SET is_cancelled = TRUE, updated_at = NOW() WHERE id = $1`,
+            [payload.saleId || op.entityId]
+          );
         }
 
         // Insert into server_change_log

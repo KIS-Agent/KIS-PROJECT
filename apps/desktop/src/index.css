@@ -4,7 +4,7 @@
 
 @layer base {
   body {
-    @apply bg-slate-950 text-slate-100 antialiased;
+    @apply bg-[#F4F7F4] text-slate-900 antialiased;
     font-feature-settings: "rlig" 1, "calt" 1;
   }
 }
@@ -21,16 +21,16 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: rgba(5, 46, 22, 0.4);
+  background: rgba(22, 101, 52, 0.05);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(22, 101, 52, 0.6);
+  background: rgba(22, 101, 52, 0.25);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(21, 128, 61, 0.9);
+  background: rgba(21, 128, 61, 0.5);
 }
 
 @media print {

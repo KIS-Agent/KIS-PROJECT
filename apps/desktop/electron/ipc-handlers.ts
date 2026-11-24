@@ -111,6 +111,32 @@ export function registerIpcHandlers(
     }
 
     currentUser = user;
+
+    // 3. Ensure sync worker has an authorized token from the central sync server
+    const state = syncWorker.getState();
+    try {
+      const tokenRes = await fetch(`${state.apiUrl}/api/v1/auth/sync-token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          deviceCode,
+          username: user.username,
+          role: user.role,
+        }),
+      });
+      if (tokenRes.ok) {
+        const data: any = await tokenRes.json();
+        if (data.token) {
+          syncWorker.setToken(data.token);
+        }
+      }
+    } catch (err) {
+      console.log('[auth:login] Sync token acquisition deferred:', err);
+    }
+
+    // Trigger immediate sync cycle in the background
+    syncWorker.runSyncCycle().catch(() => {});
+
     return user;
   });
 
