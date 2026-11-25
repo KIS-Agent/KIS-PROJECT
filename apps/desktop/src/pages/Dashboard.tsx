@@ -50,7 +50,7 @@ export const Dashboard: React.FC = () => {
       {/* Top Banner & Quick Actions */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white border border-slate-200/80 p-5 rounded-2xl shadow-sm">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-wide">Business Overview</h1>
+          <h1 className="text-xl font-extrabold text-slate-900 tracking-wide">Business Overview</h1>
           <p className="text-xs text-slate-500 mt-0.5">Real-time trade position and local operational metrics</p>
         </div>
 
@@ -168,7 +168,7 @@ export const Dashboard: React.FC = () => {
         {/* Recent Purchases */}
         <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-sm font-bold text-slate-900">Recent Purchases</h2>
+            <h2 className="text-sm font-extrabold text-slate-900">Recent Purchases</h2>
             <Link to="/purchases" className="text-xs text-[#15803D] hover:underline font-semibold">
               View All
             </Link>
@@ -177,7 +177,7 @@ export const Dashboard: React.FC = () => {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/70 text-slate-600 font-medium">
+                <tr className="border-b-2 border-slate-200 bg-slate-100/90 text-slate-900 font-bold text-xs uppercase tracking-wider">
                   <th className="py-2.5 px-2">Voucher</th>
                   <th className="py-2.5 px-2">Vendor</th>
                   <th className="py-2.5 px-2 text-right">Amount</th>
@@ -187,7 +187,7 @@ export const Dashboard: React.FC = () => {
               <tbody className="divide-y divide-slate-100">
                 {recentPurchases.map((p) => (
                   <tr key={p.id} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="py-2.5 px-2 font-mono text-slate-700">{p.docNumber}</td>
+                    <td className="py-2.5 px-2 font-mono text-slate-800 font-medium">{p.docNumber}</td>
                     <td className="py-2.5 px-2 text-slate-900 font-medium">{p.vendorName || 'Vendor'}</td>
                     <td className="py-2.5 px-2 text-right font-semibold text-slate-900">
                       {formatCurrency(p.totalAmountCents)}
@@ -214,7 +214,7 @@ export const Dashboard: React.FC = () => {
         {/* Recent Sales */}
         <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-sm font-bold text-slate-900">Recent Sales</h2>
+            <h2 className="text-sm font-extrabold text-slate-900">Recent Sales</h2>
             <Link to="/sales" className="text-xs text-[#15803D] hover:underline font-semibold">
               View All
             </Link>
@@ -223,7 +223,7 @@ export const Dashboard: React.FC = () => {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/70 text-slate-600 font-medium">
+                <tr className="border-b-2 border-slate-200 bg-slate-100/90 text-slate-900 font-bold text-xs uppercase tracking-wider">
                   <th className="py-2.5 px-2">Invoice</th>
                   <th className="py-2.5 px-2">Customer</th>
                   <th className="py-2.5 px-2 text-right">Amount</th>
@@ -233,7 +233,7 @@ export const Dashboard: React.FC = () => {
               <tbody className="divide-y divide-slate-100">
                 {recentSales.map((s) => (
                   <tr key={s.id} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="py-2.5 px-2 font-mono text-slate-700">{s.docNumber}</td>
+                    <td className="py-2.5 px-2 font-mono text-slate-800 font-medium">{s.docNumber}</td>
                     <td className="py-2.5 px-2 text-slate-900 font-medium">{s.customerName || 'Customer'}</td>
                     <td className="py-2.5 px-2 text-right font-bold text-[#15803D]">
                       {formatCurrency(s.totalAmountCents)}

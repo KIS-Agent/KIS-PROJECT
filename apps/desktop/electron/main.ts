@@ -97,6 +97,7 @@ async function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      zoomFactor: 1.02,
     },
   });
 
@@ -108,6 +109,8 @@ async function createWindow() {
   }
 
   mainWindow.show();
+  mainWindow.maximize();
+  mainWindow.webContents.setZoomFactor(1.02);
 
   mainWindow.on('closed', () => {
     mainWindow = null;

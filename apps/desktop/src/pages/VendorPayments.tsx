@@ -17,6 +17,7 @@ import {
   decimalToCents,
   centsToDecimal,
 } from '@inventory/shared';
+import { formatErrorMessage } from '../utils/errors';
 
 export const VendorPayments: React.FC = () => {
   const [payments, setPayments] = useState<VendorPayment[]>([]);
@@ -137,7 +138,7 @@ export const VendorPayments: React.FC = () => {
       resetForm();
       await loadData();
     } catch (err: any) {
-      setError(err.message || 'Failed to record payment');
+      setError(formatErrorMessage(err));
     } finally {
       setSubmitting(false);
     }
@@ -166,10 +167,10 @@ export const VendorPayments: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-slate-900 border border-slate-800 p-5 rounded-2xl">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white border border-slate-200/80 shadow-sm p-5 rounded-2xl">
         <div>
-          <h1 className="text-xl font-bold text-white tracking-wide">Vendor Payments</h1>
-          <p className="text-xs text-slate-400 mt-0.5">Disbursements, vouchers, and multi-purchase allocation</p>
+          <h1 className="text-xl font-extrabold text-slate-900 tracking-wide">Vendor Payments</h1>
+          <p className="text-xs text-slate-500 mt-0.5">Disbursements, vouchers, and multi-purchase allocation</p>
         </div>
 
         <button
@@ -177,7 +178,7 @@ export const VendorPayments: React.FC = () => {
             resetForm();
             setShowModal(true);
           }}
-          className="flex items-center gap-2 px-4 py-2.5 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-semibold shadow-md shadow-sky-950 transition-colors"
+          className="flex items-center gap-2 px-4 py-2.5 bg-[#15803D] hover:bg-[#166534] text-white rounded-xl text-xs font-semibold shadow-sm transition-colors"
         >
           <Plus className="w-4 h-4" />
           <span>Record Vendor Payment</span>
@@ -185,7 +186,7 @@ export const VendorPayments: React.FC = () => {
       </div>
 
       {/* Search */}
-      <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl flex items-center justify-between gap-4">
+      <div className="bg-white border border-slate-200/80 shadow-sm p-4 rounded-xl flex items-center justify-between gap-4">
         <div className="relative flex-1 max-w-md">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
           <input
@@ -193,17 +194,17 @@ export const VendorPayments: React.FC = () => {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search payment by voucher no, vendor, or reference..."
-            className="w-full pl-10 pr-4 py-2 bg-slate-950 border border-slate-700/80 rounded-xl text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500"
+            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-600 focus:bg-white"
           />
         </div>
       </div>
 
       {/* Payments Table */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+      <div className="bg-white border border-slate-200/80 shadow-sm rounded-2xl overflow-hidden shadow-sm">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-slate-800 bg-slate-900/80 text-slate-400 font-medium">
+              <tr className="border-b-2 border-slate-200 bg-slate-100/90 text-slate-900 font-bold text-xs uppercase tracking-wider">
                 <th className="py-3 px-4">Payment No</th>
                 <th className="py-3 px-4">Date</th>
                 <th className="py-3 px-4">Vendor</th>
@@ -213,25 +214,25 @@ export const VendorPayments: React.FC = () => {
                 <th className="py-3 px-4 text-center">Sync</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60">
+            <tbody className="divide-y divide-slate-100">
               {filtered.map((pm) => (
-                <tr key={pm.id} className="hover:bg-slate-800/30 transition-colors">
-                  <td className="py-3 px-4 font-mono font-medium text-slate-200">{pm.docNumber}</td>
-                  <td className="py-3 px-4 text-slate-300">{pm.paymentDate}</td>
-                  <td className="py-3 px-4 font-medium text-slate-100">{pm.vendorName || 'Vendor'}</td>
+                <tr key={pm.id} className="hover:bg-slate-50/70 transition-colors">
+                  <td className="py-3 px-4 font-mono font-bold text-slate-900">{pm.docNumber}</td>
+                  <td className="py-3 px-4 text-slate-700">{pm.paymentDate}</td>
+                  <td className="py-3 px-4 font-bold text-slate-900">{pm.vendorName || 'Vendor'}</td>
                   <td className="py-3 px-4">
-                    <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-300">
+                    <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
                       {pm.paymentMethod}
                     </span>
                   </td>
-                  <td className="py-3 px-4 text-slate-400 font-mono">{pm.referenceNo || '-'}</td>
-                  <td className="py-3 px-4 text-right font-medium text-emerald-400">{formatCurrency(pm.amountCents)}</td>
+                  <td className="py-3 px-4 text-slate-700 font-mono font-medium">{pm.referenceNo || '-'}</td>
+                  <td className="py-3 px-4 text-right font-bold text-[#15803D]">{formatCurrency(pm.amountCents)}</td>
                   <td className="py-3 px-4 text-center">
                     <span
                       className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
                         pm.syncStatus === 'SYNCED'
-                          ? 'bg-emerald-950 text-emerald-400'
-                          : 'bg-amber-950 text-amber-400'
+                          ? 'bg-[#EDF9EE] text-[#15803D] border border-[#BDE5BF]'
+                          : 'bg-amber-50 text-amber-700 border border-amber-200'
                       }`}
                     >
                       {pm.syncStatus}
@@ -253,21 +254,21 @@ export const VendorPayments: React.FC = () => {
 
       {/* Record Payment Modal */}
       {showModal && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 overflow-y-auto max-h-[92vh]">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800 mb-4">
-              <h2 className="text-base font-bold text-white">Record Vendor Payment</h2>
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="w-full max-w-2xl bg-white border border-slate-200/80 shadow-sm rounded-2xl shadow-2xl p-6 overflow-y-auto max-h-[92vh]">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
+              <h2 className="text-base font-extrabold text-slate-900">Record Vendor Payment</h2>
               <button
                 type="button"
                 onClick={() => setShowModal(false)}
-                className="text-slate-400 hover:text-slate-200"
+                className="text-slate-400 hover:text-slate-600"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {error && (
-              <div className="mb-4 p-3 bg-rose-950/60 border border-rose-800 rounded-xl text-xs text-rose-300">
+              <div className="mb-4 p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700">
                 {error}
               </div>
             )}
@@ -275,12 +276,12 @@ export const VendorPayments: React.FC = () => {
             <form onSubmit={handleSubmit} className="space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-300 mb-1 font-medium">Select Vendor *</label>
+                  <label className="block text-slate-700 mb-1 font-medium">Select Vendor *</label>
                   <select
                     required
                     value={vendorId}
                     onChange={(e) => setVendorId(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white"
                   >
                     <option value="">-- Choose Vendor --</option>
                     {vendors.map((v) => (
@@ -292,20 +293,20 @@ export const VendorPayments: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-slate-300 mb-1 font-medium">Payment Date *</label>
+                  <label className="block text-slate-700 mb-1 font-medium">Payment Date *</label>
                   <input
                     type="date"
                     required
                     value={paymentDate}
                     onChange={(e) => setPaymentDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-slate-300 mb-1 font-medium">Payment Amount (Rs.) *</label>
+                  <label className="block text-slate-700 mb-1 font-medium">Payment Amount (Rs.) *</label>
                   <input
                     type="number"
                     step="0.01"
@@ -314,16 +315,16 @@ export const VendorPayments: React.FC = () => {
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
                     placeholder="0.00"
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 text-right font-medium"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white text-right font-medium"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-slate-300 mb-1 font-medium">Payment Method *</label>
+                  <label className="block text-slate-700 mb-1 font-medium">Payment Method *</label>
                   <select
                     value={paymentMethod}
                     onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white"
                   >
                     <option value={PaymentMethod.CASH}>Cash</option>
                     <option value={PaymentMethod.BANK_TRANSFER}>Bank Transfer</option>
@@ -333,28 +334,28 @@ export const VendorPayments: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-slate-300 mb-1 font-medium">Reference / Check No</label>
+                  <label className="block text-slate-700 mb-1 font-medium">Reference / Check No</label>
                   <input
                     type="text"
                     value={referenceNo}
                     onChange={(e) => setReferenceNo(e.target.value)}
                     placeholder="Ref or Check #"
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white"
                   />
                 </div>
               </div>
 
               {/* Unpaid Purchases Allocation Table */}
               {unpaidPurchases.length > 0 && (
-                <div className="border border-slate-800 rounded-xl overflow-hidden bg-slate-950 p-3 space-y-2">
-                  <div className="text-slate-300 font-semibold mb-2">
+                <div className="border border-slate-200 rounded-xl overflow-hidden bg-white p-3 space-y-2">
+                  <div className="text-slate-700 font-semibold mb-2">
                     Allocate Payment to Outstanding Vouchers:
                   </div>
                   <div className="space-y-2 max-h-48 overflow-y-auto">
                     {unpaidPurchases.map((p) => (
-                      <div key={p.id} className="flex items-center justify-between gap-3 text-xs bg-slate-900 p-2 rounded-lg">
+                      <div key={p.id} className="flex items-center justify-between gap-3 text-xs bg-slate-50 p-2 rounded-lg border border-slate-200">
                         <div>
-                          <div className="font-mono text-slate-200">{p.docNumber}</div>
+                          <div className="font-mono text-slate-800">{p.docNumber}</div>
                           <div className="text-[10px] text-slate-500">Remaining: {formatCurrency(p.remainingAmountCents)}</div>
                         </div>
                         <div className="w-32">
@@ -365,7 +366,7 @@ export const VendorPayments: React.FC = () => {
                             placeholder="Amount"
                             value={allocations[p.id] || ''}
                             onChange={(e) => handleAllocationChange(p.id, e.target.value)}
-                            className="w-full px-2 py-1 bg-slate-950 border border-slate-700 rounded text-slate-100 text-right"
+                            className="w-full px-2 py-1 bg-slate-50 border border-slate-700 rounded text-slate-900 text-right"
                           />
                         </div>
                       </div>
@@ -375,26 +376,26 @@ export const VendorPayments: React.FC = () => {
               )}
 
               <div>
-                <label className="block text-slate-300 mb-1 font-medium">Notes</label>
+                <label className="block text-slate-700 mb-1 font-medium">Notes</label>
                 <textarea
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 h-16 resize-none"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white h-16 resize-none"
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-800">
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg font-medium"
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-medium border border-slate-200"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg font-semibold"
+                  className="px-4 py-2 bg-[#15803D] hover:bg-[#166534] text-white rounded-lg font-semibold"
                 >
                   {submitting ? 'Recording...' : 'Record Payment'}
                 </button>

@@ -49,6 +49,8 @@ export const electronAPI = {
   recordReceipt: (input: any) => ipcRenderer.invoke('receipts:record', input),
   listReceipts: (options?: any) => ipcRenderer.invoke('receipts:list', options),
   getReceiptById: (id: string) => ipcRenderer.invoke('receipts:getById', id),
+  updateReceipt: (id: string, input: any) => ipcRenderer.invoke('receipts:update', { id, input }),
+  deleteReceipt: (id: string) => ipcRenderer.invoke('receipts:delete', { id }),
 
   // Expenses
   createExpense: (input: any) => ipcRenderer.invoke('expenses:create', input),
@@ -66,6 +68,8 @@ export const electronAPI = {
   getFinancialSummary: (startDate: string, endDate: string) =>
     ipcRenderer.invoke('reports:getFinancialSummary', { startDate, endDate }),
   getMonthlyReport: (year: number) => ipcRenderer.invoke('reports:getMonthlyReport', year),
+  getTransactionReport: (startDate: string, endDate: string) =>
+    ipcRenderer.invoke('reports:getTransactionReport', { startDate, endDate }),
 
   // Sync & Conflicts
   getSyncStatus: () => ipcRenderer.invoke('sync:getStatus'),
@@ -84,6 +88,8 @@ export const electronAPI = {
   // Employees
   listEmployees: () => ipcRenderer.invoke('employees:list'),
   createEmployee: (data: any) => ipcRenderer.invoke('employees:create', data),
+  updateEmployee: (data: any) => ipcRenderer.invoke('employees:update', data),
+  deleteEmployee: (id: string) => ipcRenderer.invoke('employees:delete', { id }),
 
   // Backups
   createBackup: () => ipcRenderer.invoke('backups:create'),

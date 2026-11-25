@@ -344,6 +344,16 @@ export function registerIpcHandlers(
     return await repos.receipts.getReceiptById(id);
   });
 
+  ipcMain.handle('receipts:update', async (_e, { id, input }) => {
+    const user = requireAdmin();
+    return await repos.receipts.updateReceipt(id, input, user.id, deviceCode);
+  });
+
+  ipcMain.handle('receipts:delete', async (_e, { id }) => {
+    const user = requireAdmin();
+    return await repos.receipts.deleteReceipt(id, user.id, deviceCode);
+  });
+
   // --- Shop Expenses Handlers (Admin Only) ---
   ipcMain.handle('expenses:create', async (_e, input: ShopExpenseInput) => {
     const user = requireAdmin();
@@ -397,6 +407,11 @@ export function registerIpcHandlers(
     return await repos.reports.getMonthlyBusinessReport(year);
   });
 
+  ipcMain.handle('reports:getTransactionReport', async (_e, { startDate, endDate }) => {
+    requireAdmin();
+    return await repos.reports.getTransactionReport(startDate, endDate);
+  });
+
   // --- Sync & Conflicts Handlers ---
   ipcMain.handle('sync:getStatus', async () => {
     return syncWorker.getState();
@@ -428,6 +443,20 @@ export function registerIpcHandlers(
   ipcMain.handle('employees:create', async (_e, { username, fullName, password, role }) => {
     requireAdmin();
     return await repos.users.createUser(username, fullName, password, role);
+  });
+
+  ipcMain.handle('employees:update', async (_e, { id, username, fullName, password, role, active }) => {
+    requireAdmin();
+    const updated = await repos.users.updateUser(id, { username, fullName, password, role, active });
+    if (currentUser && currentUser.id === id) {
+      currentUser = updated;
+    }
+    return updated;
+  });
+
+  ipcMain.handle('employees:delete', async (_e, { id }) => {
+    requireAdmin();
+    return await repos.users.deleteUser(id);
   });
 
   // --- Backup Handlers (Admin Only) ---

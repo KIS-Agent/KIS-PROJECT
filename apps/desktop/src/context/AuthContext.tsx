@@ -8,6 +8,7 @@ interface AuthContextType {
   login: (credentials: any) => Promise<User>;
   logout: () => Promise<void>;
   setupFirstRun: (input: any) => Promise<User>;
+  refreshUser: () => Promise<void>;
   isAdmin: boolean;
   isEmployee: boolean;
 }
@@ -99,6 +100,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return admin;
   };
 
+  const refreshUser = async () => {
+    if (!window.electronAPI) return;
+    try {
+      const current = await window.electronAPI.getCurrentUser();
+      setUser(current);
+    } catch (err) {
+      console.error('Failed to refresh current user:', err);
+    }
+  };
+
   const isAdmin = user?.role === UserRole.ADMIN;
   const isEmployee = user?.role === UserRole.EMPLOYEE;
 
@@ -111,6 +122,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         login,
         logout,
         setupFirstRun,
+        refreshUser,
         isAdmin,
         isEmployee,
       }}

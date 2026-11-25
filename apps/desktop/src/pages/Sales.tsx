@@ -20,6 +20,7 @@ import {
   kgToGrams,
   decimalToCents,
 } from '@inventory/shared';
+import { formatErrorMessage } from '../utils/errors';
 
 export const Sales: React.FC = () => {
   const [sales, setSales] = useState<Sale[]>([]);
@@ -111,7 +112,7 @@ export const Sales: React.FC = () => {
 
       setShowQuickProductModal(false);
     } catch (err: any) {
-      setQuickProductError(err.message || 'Failed to create product');
+      setQuickProductError(formatErrorMessage(err));
     } finally {
       setCreatingProduct(false);
     }
@@ -150,7 +151,7 @@ export const Sales: React.FC = () => {
       setCustomerId(created.id);
       setShowQuickCustomerModal(false);
     } catch (err: any) {
-      setQuickCustomerError(err.message || 'Failed to create customer');
+      setQuickCustomerError(formatErrorMessage(err));
     } finally {
       setCreatingCustomer(false);
     }
@@ -261,7 +262,7 @@ export const Sales: React.FC = () => {
       setSelectedSale(created);
       setShowInvoiceModal(true);
     } catch (err: any) {
-      setFormError(err.message || 'Failed to save sale');
+      setFormError(formatErrorMessage(err));
     } finally {
       setSubmitting(false);
     }
@@ -295,10 +296,10 @@ export const Sales: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-slate-900 border border-slate-800 p-5 rounded-2xl">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white border border-slate-200/80 shadow-sm p-5 rounded-2xl">
         <div>
-          <h1 className="text-xl font-bold text-white tracking-wide">Selling (Sales) Management</h1>
-          <p className="text-xs text-slate-400 mt-0.5">Sales invoices, outbound stock in KG, and customer receivables</p>
+          <h1 className="text-xl font-extrabold text-slate-900 tracking-wide">Selling (Sales) Management</h1>
+          <p className="text-xs text-slate-500 mt-0.5">Sales invoices, outbound stock in KG, and customer receivables</p>
         </div>
 
         <button
@@ -306,7 +307,7 @@ export const Sales: React.FC = () => {
             resetForm();
             setShowNewModal(true);
           }}
-          className="flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-semibold shadow-md shadow-emerald-950 transition-colors"
+          className="flex items-center gap-2 px-4 py-2.5 bg-[#15803D] hover:bg-[#166534] text-white rounded-xl text-xs font-semibold shadow-sm transition-colors"
         >
           <Plus className="w-4 h-4" />
           <span>New Sale Invoice</span>
@@ -314,7 +315,7 @@ export const Sales: React.FC = () => {
       </div>
 
       {/* Search */}
-      <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl flex items-center justify-between gap-4">
+      <div className="bg-white border border-slate-200/80 shadow-sm p-4 rounded-xl flex items-center justify-between gap-4">
         <div className="relative flex-1 max-w-md">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
           <input
@@ -322,17 +323,17 @@ export const Sales: React.FC = () => {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search sale by invoice number or customer name..."
-            className="w-full pl-10 pr-4 py-2 bg-slate-950 border border-slate-700/80 rounded-xl text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500"
+            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-600 focus:bg-white"
           />
         </div>
       </div>
 
       {/* Sales Table */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+      <div className="bg-white border border-slate-200/80 shadow-sm rounded-2xl overflow-hidden shadow-sm">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-slate-800 bg-slate-900/80 text-slate-400 font-medium">
+              <tr className="border-b-2 border-slate-200 bg-slate-100/90 text-slate-900 font-bold text-xs uppercase tracking-wider">
                 <th className="py-3 px-4">Invoice No</th>
                 <th className="py-3 px-4">Date</th>
                 <th className="py-3 px-4">Customer</th>
@@ -345,26 +346,26 @@ export const Sales: React.FC = () => {
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60">
+            <tbody className="divide-y divide-slate-100">
               {filtered.map((s) => (
-                <tr key={s.id} className="hover:bg-slate-800/30 transition-colors">
-                  <td className="py-3 px-4 font-mono font-medium text-slate-200">{s.docNumber}</td>
-                  <td className="py-3 px-4 text-slate-300">{s.saleDate}</td>
-                  <td className="py-3 px-4 font-medium text-slate-100">{s.customerName || 'Customer'}</td>
-                  <td className="py-3 px-4 text-right text-slate-300">{formatCurrency(s.subtotalCents)}</td>
+                <tr key={s.id} className="hover:bg-slate-50/70 transition-colors">
+                  <td className="py-3 px-4 font-mono font-bold text-slate-900">{s.docNumber}</td>
+                  <td className="py-3 px-4 text-slate-700">{s.saleDate}</td>
+                  <td className="py-3 px-4 font-bold text-slate-900">{s.customerName || 'Customer'}</td>
+                  <td className="py-3 px-4 text-right text-slate-700">{formatCurrency(s.subtotalCents)}</td>
                   <td className="py-3 px-4 text-right text-slate-400">{formatCurrency(s.totalExpenseCents)}</td>
-                  <td className="py-3 px-4 text-right font-medium text-emerald-400">{formatCurrency(s.totalAmountCents)}</td>
-                  <td className="py-3 px-4 text-right text-slate-300">{formatCurrency(s.receivedAmountCents)}</td>
-                  <td className="py-3 px-4 text-right font-medium text-rose-400">{formatCurrency(s.remainingAmountCents)}</td>
+                  <td className="py-3 px-4 text-right font-bold text-[#15803D]">{formatCurrency(s.totalAmountCents)}</td>
+                  <td className="py-3 px-4 text-right text-slate-700">{formatCurrency(s.receivedAmountCents)}</td>
+                  <td className="py-3 px-4 text-right font-bold text-rose-600">{formatCurrency(s.remainingAmountCents)}</td>
                   <td className="py-3 px-4 text-center">
-                    <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-300">
+                    <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
                       {s.paymentStatus}
                     </span>
                   </td>
                   <td className="py-3 px-4 text-right">
                     <button
                       onClick={() => handleViewInvoice(s)}
-                      className="p-1.5 text-slate-400 hover:text-emerald-400 rounded-lg hover:bg-slate-800 transition-colors"
+                      className="p-1.5 text-slate-500 hover:text-[#15803D] rounded-lg hover:bg-slate-100 transition-colors"
                       title="Print / View Invoice"
                     >
                       <Printer className="w-4 h-4" />
@@ -386,39 +387,39 @@ export const Sales: React.FC = () => {
 
       {/* New Sale Modal */}
       {showNewModal && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="w-full max-w-4xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 overflow-y-auto max-h-[92vh]">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-800 mb-5">
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="w-full max-w-4xl bg-white border border-slate-200/80 shadow-sm rounded-2xl shadow-2xl p-6 overflow-y-auto max-h-[92vh]">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-200 mb-5">
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-xl bg-emerald-600/20 text-emerald-400 flex items-center justify-center">
                   <TrendingUp className="w-5 h-5" />
                 </div>
                 <div>
-                  <h2 className="text-base font-bold text-white">Create Sales Invoice</h2>
-                  <p className="text-xs text-slate-400">Issue sales voucher in KG, record trade expenses and collections</p>
+                  <h2 className="text-base font-extrabold text-slate-900">Create Sales Invoice</h2>
+                  <p className="text-xs text-slate-500">Issue sales voucher in KG, record trade expenses and collections</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowNewModal(false)}
-                className="text-slate-400 hover:text-slate-200"
+                className="text-slate-400 hover:text-slate-600"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {formError && (
-              <div className="mb-4 p-3 bg-rose-950/60 border border-rose-800 rounded-xl flex items-center gap-2 text-xs text-rose-300">
+              <div className="mb-4 p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-center gap-2 text-xs text-rose-700">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{formError}</span>
               </div>
             )}
 
             <form onSubmit={handleSubmit} className="space-y-5 text-xs">
-              <div className="grid grid-cols-2 gap-4 p-4 bg-slate-950 border border-slate-800/80 rounded-xl">
+              <div className="grid grid-cols-2 gap-4 p-4 bg-slate-50 border border-slate-200 rounded-xl">
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-slate-300 font-medium">Select Customer *</label>
+                    <label className="text-slate-700 font-medium">Select Customer *</label>
                     <button
                       type="button"
                       onClick={openQuickCustomerModal}
@@ -432,7 +433,7 @@ export const Sales: React.FC = () => {
                     required
                     value={customerId}
                     onChange={(e) => setCustomerId(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100"
+                    className="w-full px-3 py-2 bg-white border border-slate-200 shadow-sm rounded-lg text-slate-900"
                   >
                     <option value="">
                       {customers.length === 0 ? '-- No Customers Yet (Click "+ Add Customer") --' : '-- Choose Customer --'}
@@ -446,21 +447,21 @@ export const Sales: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-slate-300 mb-1.5 font-medium">Sale Date *</label>
+                  <label className="block text-slate-700 mb-1.5 font-medium">Sale Date *</label>
                   <input
                     type="date"
                     required
                     value={saleDate}
                     onChange={(e) => setSaleDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100"
+                    className="w-full px-3 py-2 bg-white border border-slate-200 shadow-sm rounded-lg text-slate-900"
                   />
                 </div>
               </div>
 
               {/* Items Table */}
-              <div className="border border-slate-800 rounded-xl overflow-hidden bg-slate-950">
-                <div className="p-3 bg-slate-900/80 border-b border-slate-800 flex items-center justify-between">
-                  <span className="font-semibold text-slate-200">Sale Line Items (Kilograms)</span>
+              <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
+                <div className="p-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                  <span className="font-semibold text-slate-800">Sale Line Items (Kilograms)</span>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
@@ -491,7 +492,7 @@ export const Sales: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => openQuickProductModal()}
-                        className="px-3 py-1 bg-sky-600 hover:bg-sky-500 text-white rounded-lg font-medium shadow shrink-0"
+                        className="px-3 py-1 bg-[#15803D] hover:bg-[#166534] text-white rounded-lg font-medium shadow shrink-0"
                       >
                         + Add Product
                       </button>
@@ -507,7 +508,7 @@ export const Sales: React.FC = () => {
                             required
                             value={item.productId}
                             onChange={(e) => handleItemChange(idx, 'productId', e.target.value)}
-                            className="flex-1 px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100"
+                            className="flex-1 px-3 py-2 bg-white border border-slate-200 shadow-sm rounded-lg text-slate-900"
                           >
                             <option value="">
                               {products.length === 0 ? '-- No Products (Click "+") --' : '-- Select Product --'}
@@ -537,7 +538,7 @@ export const Sales: React.FC = () => {
                             placeholder="Qty (KG)"
                             value={item.quantityKg}
                             onChange={(e) => handleItemChange(idx, 'quantityKg', e.target.value)}
-                            className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100 text-right"
+                            className="w-full px-3 py-2 bg-white border border-slate-200 shadow-sm rounded-lg text-slate-900 text-right"
                           />
                         </div>
 
@@ -550,11 +551,11 @@ export const Sales: React.FC = () => {
                             placeholder="Rate / KG"
                             value={item.ratePerKg}
                             onChange={(e) => handleItemChange(idx, 'ratePerKg', e.target.value)}
-                            className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100 text-right"
+                            className="w-full px-3 py-2 bg-white border border-slate-200 shadow-sm rounded-lg text-slate-900 text-right"
                           />
                         </div>
 
-                        <div className="w-36 text-right font-medium text-emerald-400">
+                        <div className="w-36 text-right font-bold text-[#15803D]">
                           Rs. {lineTot.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </div>
 
@@ -573,13 +574,13 @@ export const Sales: React.FC = () => {
               </div>
 
               {/* Sale Expenses */}
-              <div className="border border-slate-800 rounded-xl overflow-hidden bg-slate-950">
-                <div className="p-3 bg-slate-900/80 border-b border-slate-800 flex items-center justify-between">
-                  <span className="font-semibold text-slate-200">Sale-Specific Expenses (Carriage, Loading, etc.)</span>
+              <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
+                <div className="p-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                  <span className="font-semibold text-slate-800">Sale-Specific Expenses (Carriage, Loading, etc.)</span>
                   <button
                     type="button"
                     onClick={handleAddExpense}
-                    className="flex items-center gap-1.5 px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs"
+                    className="flex items-center gap-1.5 px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg border border-slate-200 text-xs"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Add Expense</span>
@@ -594,7 +595,7 @@ export const Sales: React.FC = () => {
                         placeholder="Expense Description (e.g. Carriage)"
                         value={exp.description}
                         onChange={(e) => handleExpenseChange(idx, 'description', e.target.value)}
-                        className="flex-1 px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-100"
+                        className="flex-1 px-3 py-1.5 bg-white border border-slate-200 shadow-sm rounded-lg text-slate-900"
                       />
                       <input
                         type="number"
@@ -603,7 +604,7 @@ export const Sales: React.FC = () => {
                         placeholder="Amount (Rs.)"
                         value={exp.amount}
                         onChange={(e) => handleExpenseChange(idx, 'amount', e.target.value)}
-                        className="w-36 px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-100 text-right"
+                        className="w-36 px-3 py-1.5 bg-white border border-slate-200 shadow-sm rounded-lg text-slate-900 text-right"
                       />
                       <button
                         type="button"
@@ -621,10 +622,10 @@ export const Sales: React.FC = () => {
               </div>
 
               {/* Collections & Totals */}
-              <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
+              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-slate-300 mb-1 font-medium">Initial Receipt / Advance (Rs.)</label>
+                    <label className="block text-slate-700 mb-1 font-medium">Initial Receipt / Advance (Rs.)</label>
                     <input
                       type="number"
                       step="0.01"
@@ -632,15 +633,15 @@ export const Sales: React.FC = () => {
                       value={initialReceipt}
                       onChange={(e) => setInitialReceipt(e.target.value)}
                       placeholder="0.00"
-                      className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100 text-right font-medium"
+                      className="w-full px-3 py-2 bg-white border border-slate-200 shadow-sm rounded-lg text-slate-900 text-right font-medium"
                     />
                   </div>
                   <div>
-                    <label className="block text-slate-300 mb-1 font-medium">Payment Method</label>
+                    <label className="block text-slate-700 mb-1 font-medium">Payment Method</label>
                     <select
                       value={paymentMethod}
                       onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                      className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100"
+                      className="w-full px-3 py-2 bg-white border border-slate-200 shadow-sm rounded-lg text-slate-900"
                     >
                       <option value={PaymentMethod.CASH}>Cash</option>
                       <option value={PaymentMethod.BANK_TRANSFER}>Bank Transfer</option>
@@ -650,8 +651,8 @@ export const Sales: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-slate-800/80 flex justify-between items-center text-sm font-bold">
-                  <span className="text-slate-300">Total Invoice Amount:</span>
+                <div className="pt-3 border-t border-slate-200 flex justify-between items-center text-sm font-bold">
+                  <span className="text-slate-700">Total Invoice Amount:</span>
                   <span className="text-emerald-400 text-base">
                     Rs. {grandTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
@@ -659,26 +660,26 @@ export const Sales: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-slate-300 mb-1 font-medium">Notes</label>
+                <label className="block text-slate-700 mb-1 font-medium">Notes</label>
                 <textarea
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 h-16 resize-none"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white h-16 resize-none"
                 />
               </div>
 
-              <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
+              <div className="flex justify-end gap-3 pt-3 border-t border-slate-200">
                 <button
                   type="button"
                   onClick={() => setShowNewModal(false)}
-                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl font-medium"
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl font-medium"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-semibold shadow-md shadow-emerald-950 disabled:opacity-50"
+                  className="px-5 py-2 bg-[#15803D] hover:bg-[#166534] text-white rounded-xl font-semibold shadow-md shadow-emerald-950 disabled:opacity-50"
                 >
                   {submitting ? 'Saving Invoice...' : 'Save & Print Invoice'}
                 </button>
@@ -690,7 +691,7 @@ export const Sales: React.FC = () => {
 
       {/* Printable Invoice Modal */}
       {showInvoiceModal && selectedSale && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
           <div className="w-full max-w-2xl bg-white text-slate-900 rounded-2xl shadow-2xl p-8 overflow-y-auto max-h-[95vh] printable-area">
             <div className="border-b-2 border-slate-900 pb-4 flex justify-between items-start">
               <div>
@@ -710,7 +711,7 @@ export const Sales: React.FC = () => {
 
             <table className="w-full text-left text-xs my-6 border border-slate-200">
               <thead>
-                <tr className="bg-slate-100 border-b border-slate-200 font-bold text-slate-700">
+                <tr className="border-b-2 border-slate-200 bg-slate-100/90 text-slate-900 font-bold text-xs uppercase tracking-wider">
                   <th className="py-2.5 px-3">#</th>
                   <th className="py-2.5 px-3">Product</th>
                   <th className="py-2.5 px-3 text-right">Quantity (KG)</th>
@@ -771,7 +772,7 @@ export const Sales: React.FC = () => {
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="flex items-center gap-2 px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold shadow"
+                className="flex items-center gap-2 px-5 py-2 bg-[#15803D] hover:bg-[#166534] text-white rounded-lg text-xs font-semibold shadow"
               >
                 <Printer className="w-4 h-4" />
                 <span>Print Invoice</span>
@@ -783,9 +784,9 @@ export const Sales: React.FC = () => {
 
       {/* Quick Add Product Modal */}
       {showQuickProductModal && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 shadow-2xl">
-            <div className="flex justify-between items-center mb-5 pb-3 border-b border-slate-800">
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
+          <div className="bg-white border border-slate-200/80 shadow-sm rounded-2xl w-full max-w-md p-6 shadow-2xl">
+            <div className="flex justify-between items-center mb-5 pb-3 border-b border-slate-200">
               <div className="flex items-center gap-2 text-sky-400 font-bold text-sm">
                 <PackagePlus className="w-5 h-5" />
                 <span>Add New Product</span>
@@ -793,14 +794,14 @@ export const Sales: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowQuickProductModal(false)}
-                className="text-slate-400 hover:text-slate-200"
+                className="text-slate-400 hover:text-slate-600"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {quickProductError && (
-              <div className="mb-4 p-3 bg-rose-950/60 border border-rose-800 rounded-xl text-xs text-rose-300 flex items-center gap-2">
+              <div className="mb-4 p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{quickProductError}</span>
               </div>
@@ -808,7 +809,7 @@ export const Sales: React.FC = () => {
 
             <form onSubmit={handleCreateQuickProduct} className="space-y-4 text-xs">
               <div>
-                <label className="block text-slate-300 mb-1 font-medium">Product Name *</label>
+                <label className="block text-slate-700 mb-1 font-medium">Product Name *</label>
                 <input
                   type="text"
                   required
@@ -816,37 +817,37 @@ export const Sales: React.FC = () => {
                   value={newProdName}
                   onChange={(e) => setNewProdName(e.target.value)}
                   placeholder="e.g. Basmati Rice Super, Sugar Grade-A"
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white placeholder-slate-500 focus:outline-none focus:border-sky-500"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-300 mb-1 font-medium">Product Code *</label>
+                  <label className="block text-slate-700 mb-1 font-medium">Product Code *</label>
                   <input
                     type="text"
                     required
                     value={newProdCode}
                     onChange={(e) => setNewProdCode(e.target.value)}
                     placeholder="PRD-001"
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 font-mono"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-300 mb-1 font-medium">Category / SKU</label>
+                  <label className="block text-slate-700 mb-1 font-medium">Category / SKU</label>
                   <input
                     type="text"
                     value={newProdSku}
                     onChange={(e) => setNewProdSku(e.target.value)}
                     placeholder="e.g. Grains, Spices, Oil"
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 placeholder-slate-500"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white placeholder-slate-500"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-300 mb-1 font-medium">Opening Stock (KG)</label>
+                  <label className="block text-slate-700 mb-1 font-medium">Opening Stock (KG)</label>
                   <input
                     type="number"
                     step="0.001"
@@ -854,11 +855,11 @@ export const Sales: React.FC = () => {
                     value={newProdOpeningKg}
                     onChange={(e) => setNewProdOpeningKg(e.target.value)}
                     placeholder="0.000"
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white"
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-300 mb-1 font-medium">Opening Cost / Val (Rs.)</label>
+                  <label className="block text-slate-700 mb-1 font-medium">Opening Cost / Val (Rs.)</label>
                   <input
                     type="number"
                     step="0.01"
@@ -866,23 +867,23 @@ export const Sales: React.FC = () => {
                     value={newProdOpeningVal}
                     onChange={(e) => setNewProdOpeningVal(e.target.value)}
                     placeholder="0.00"
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white"
                   />
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-slate-800 flex justify-end gap-2">
+              <div className="pt-3 border-t border-slate-200 flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setShowQuickProductModal(false)}
-                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg font-medium"
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-medium border border-slate-200"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={creatingProduct}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg font-medium shadow-md shadow-sky-950"
+                  className="flex items-center gap-1.5 px-4 py-2 bg-[#15803D] hover:bg-[#166534] text-white rounded-lg font-medium shadow-md shadow-sky-950"
                 >
                   <PackagePlus className="w-3.5 h-3.5" />
                   <span>{creatingProduct ? 'Saving...' : 'Save Product'}</span>
@@ -895,9 +896,9 @@ export const Sales: React.FC = () => {
 
       {/* Quick Add Customer Modal */}
       {showQuickCustomerModal && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 shadow-2xl">
-            <div className="flex justify-between items-center mb-5 pb-3 border-b border-slate-800">
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
+          <div className="bg-white border border-slate-200/80 shadow-sm rounded-2xl w-full max-w-md p-6 shadow-2xl">
+            <div className="flex justify-between items-center mb-5 pb-3 border-b border-slate-200">
               <div className="flex items-center gap-2 text-sky-400 font-bold text-sm">
                 <UserPlus className="w-5 h-5" />
                 <span>Add New Customer</span>
@@ -905,14 +906,14 @@ export const Sales: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowQuickCustomerModal(false)}
-                className="text-slate-400 hover:text-slate-200"
+                className="text-slate-400 hover:text-slate-600"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {quickCustomerError && (
-              <div className="mb-4 p-3 bg-rose-950/60 border border-rose-800 rounded-xl text-xs text-rose-300 flex items-center gap-2">
+              <div className="mb-4 p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{quickCustomerError}</span>
               </div>
@@ -920,7 +921,7 @@ export const Sales: React.FC = () => {
 
             <form onSubmit={handleCreateQuickCustomer} className="space-y-4 text-xs">
               <div>
-                <label className="block text-slate-300 mb-1 font-medium">Customer / Trader Name *</label>
+                <label className="block text-slate-700 mb-1 font-medium">Customer / Trader Name *</label>
                 <input
                   type="text"
                   required
@@ -928,57 +929,57 @@ export const Sales: React.FC = () => {
                   value={newCustName}
                   onChange={(e) => setNewCustName(e.target.value)}
                   placeholder="e.g. Al-Rehman Traders, Tariq Mehmood"
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white placeholder-slate-500 focus:outline-none focus:border-sky-500"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-300 mb-1 font-medium">Customer Code *</label>
+                  <label className="block text-slate-700 mb-1 font-medium">Customer Code *</label>
                   <input
                     type="text"
                     required
                     value={newCustCode}
                     onChange={(e) => setNewCustCode(e.target.value)}
                     placeholder="CUST-001"
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 font-mono"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-300 mb-1 font-medium">Phone Number</label>
+                  <label className="block text-slate-700 mb-1 font-medium">Phone Number</label>
                   <input
                     type="text"
                     value={newCustPhone}
                     onChange={(e) => setNewCustPhone(e.target.value)}
                     placeholder="0300-1234567"
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-slate-300 mb-1 font-medium">Address / Market Location</label>
+                <label className="block text-slate-700 mb-1 font-medium">Address / Market Location</label>
                 <input
                   type="text"
                   value={newCustAddress}
                   onChange={(e) => setNewCustAddress(e.target.value)}
                   placeholder="e.g. Shop #14, Grain Market"
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white"
                 />
               </div>
 
-              <div className="pt-3 border-t border-slate-800 flex justify-end gap-2">
+              <div className="pt-3 border-t border-slate-200 flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setShowQuickCustomerModal(false)}
-                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg font-medium"
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-medium border border-slate-200"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={creatingCustomer}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg font-medium shadow-md shadow-sky-950"
+                  className="flex items-center gap-1.5 px-4 py-2 bg-[#15803D] hover:bg-[#166534] text-white rounded-lg font-medium shadow-md shadow-sky-950"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
                   <span>{creatingCustomer ? 'Saving...' : 'Save Customer'}</span>

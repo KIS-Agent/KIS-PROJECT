@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useSync } from '../context/SyncContext';
 import { Shield, Server, UserPlus, KeyRound, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { formatErrorMessage } from '../utils/errors';
 
 export const Login: React.FC = () => {
   const { login, setupFirstRun } = useAuth();
@@ -40,7 +41,7 @@ export const Login: React.FC = () => {
       await login({ username, password });
       navigate('/');
     } catch (err: any) {
-      setError(err.message || 'Login failed');
+      setError(formatErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -56,7 +57,7 @@ export const Login: React.FC = () => {
       setShowSetup(false);
       navigate('/');
     } catch (err: any) {
-      setSetupError(err.message || 'Setup failed');
+      setSetupError(formatErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -155,7 +156,7 @@ export const Login: React.FC = () => {
 
         {/* Server Config Accordion */}
         {showServerConfig && (
-          <form onSubmit={handleSaveServerUrl} className="mt-4 p-3 bg-slate-950 border border-slate-800 rounded-xl space-y-2">
+          <form onSubmit={handleSaveServerUrl} className="mt-4 p-3 bg-slate-50 border border-slate-800 rounded-xl space-y-2">
             <label className="block text-[11px] font-medium text-slate-400">Central API Server URL</label>
             <div className="flex gap-2">
               <input
@@ -163,11 +164,11 @@ export const Login: React.FC = () => {
                 value={serverUrl}
                 onChange={(e) => setServerUrl(e.target.value)}
                 placeholder="http://localhost:4000"
-                className="flex-1 px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-slate-200 focus:outline-none"
+                className="flex-1 px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none"
               />
               <button
                 type="submit"
-                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-medium"
+                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-lg text-xs font-semibold"
               >
                 Save
               </button>
@@ -184,7 +185,7 @@ export const Login: React.FC = () => {
       {/* First-Run Setup Modal */}
       {showSetup && (
         <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 overflow-y-auto max-h-[90vh]">
+          <div className="w-full max-w-lg bg-white border border-slate-200 rounded-2xl shadow-2xl p-6 overflow-y-auto max-h-[90vh]">
             <div className="flex items-center justify-between pb-4 border-b border-slate-800 mb-4">
               <div>
                 <h2 className="text-base font-bold text-white">First-Run Administrator Setup</h2>
@@ -214,7 +215,7 @@ export const Login: React.FC = () => {
                   value={setupData.businessName}
                   onChange={(e) => setSetupData({ ...setupData, businessName: e.target.value })}
                   placeholder="e.g. Al-Madina Trading Co."
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900"
                 />
               </div>
 
@@ -227,7 +228,7 @@ export const Login: React.FC = () => {
                     value={setupData.adminFullName}
                     onChange={(e) => setSetupData({ ...setupData, adminFullName: e.target.value })}
                     placeholder="e.g. Mohammad Faizan"
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900"
                   />
                 </div>
                 <div>
@@ -238,7 +239,7 @@ export const Login: React.FC = () => {
                     value={setupData.adminUsername}
                     onChange={(e) => setSetupData({ ...setupData, adminUsername: e.target.value })}
                     placeholder="admin"
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900"
                   />
                 </div>
               </div>
@@ -252,7 +253,7 @@ export const Login: React.FC = () => {
                   value={setupData.adminPassword}
                   onChange={(e) => setSetupData({ ...setupData, adminPassword: e.target.value })}
                   placeholder="••••••••"
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900"
                 />
               </div>
 
@@ -265,7 +266,7 @@ export const Login: React.FC = () => {
                     value={setupData.initialDeviceCode}
                     onChange={(e) => setSetupData({ ...setupData, initialDeviceCode: e.target.value })}
                     placeholder="PC01"
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 font-mono"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 font-mono"
                   />
                 </div>
                 <div>
@@ -276,7 +277,7 @@ export const Login: React.FC = () => {
                     value={setupData.initialDeviceName}
                     onChange={(e) => setSetupData({ ...setupData, initialDeviceName: e.target.value })}
                     placeholder="Counter 1"
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900"
                   />
                 </div>
               </div>
@@ -285,7 +286,7 @@ export const Login: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowSetup(false)}
-                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg font-medium"
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-lg font-medium"
                 >
                   Cancel
                 </button>

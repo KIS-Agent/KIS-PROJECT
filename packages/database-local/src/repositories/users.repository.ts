@@ -107,4 +107,93 @@ export class UsersRepository {
     const res = await this.client.execute(`SELECT COUNT(*) as count FROM users`);
     return Number(res.rows[0]?.count ?? 0);
   }
+
+  async updateUser(
+    id: string,
+    updates: {
+      username?: string;
+      fullName?: string;
+      password?: string;
+      role?: UserRole;
+      active?: boolean;
+    }
+  ): Promise<User> {
+    const existing = await this.getUserById(id);
+    if (!existing) {
+      throw new Error('User not found');
+    }
+
+    const sets: string[] = [];
+    const args: any[] = [];
+
+    if (updates.username !== undefined && updates.username.trim() !== '') {
+      const cleanUsername = updates.username.toLowerCase().trim();
+      const existingWithUsername = await this.getUserByUsername(cleanUsername);
+      if (existingWithUsername && existingWithUsername.user.id !== id) {
+        throw new Error(`Username "${cleanUsername}" is already in use by another account.`);
+      }
+      sets.push('username = ?');
+      args.push(cleanUsername);
+    }
+
+    if (updates.fullName !== undefined && updates.fullName.trim() !== '') {
+      sets.push('full_name = ?');
+      args.push(updates.fullName.trim());
+    }
+
+    if (updates.password !== undefined && updates.password.trim() !== '') {
+      const hash = hashPassword(updates.password);
+      sets.push('password_hash = ?');
+      args.push(hash);
+    }
+
+    if (updates.role !== undefined) {
+      sets.push('role = ?');
+      args.push(updates.role);
+    }
+
+    if (updates.active !== undefined) {
+      sets.push('active = ?');
+      args.push(updates.active ? 1 : 0);
+    }
+
+    if (sets.length === 0) {
+      return existing;
+    }
+
+    const now = new Date().toISOString();
+    sets.push('updated_at = ?');
+    args.push(now);
+
+    args.push(id);
+
+    await this.client.execute({
+      sql: `UPDATE users SET ${sets.join(', ')} WHERE id = ?`,
+      args,
+    });
+
+    return (await this.getUserById(id))!;
+  }
+
+  async deleteUser(id: string): Promise<boolean> {
+    const existing = await this.getUserById(id);
+    if (!existing) {
+      throw new Error('User not found');
+    }
+
+    if (existing.role === UserRole.ADMIN) {
+      const allUsers = await this.listUsers();
+      const adminCount = allUsers.filter((u) => u.role === UserRole.ADMIN && u.active && u.id !== id).length;
+      if (adminCount === 0) {
+        throw new Error('Cannot delete or remove the only remaining Administrator account.');
+      }
+    }
+
+    await this.client.execute({
+      sql: `DELETE FROM users WHERE id = ?`,
+      args: [id],
+    });
+
+    return true;
+  }
 }

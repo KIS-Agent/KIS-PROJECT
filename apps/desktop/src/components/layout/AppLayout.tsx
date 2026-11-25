@@ -1,42 +1,56 @@
-import React from 'react';
-import { Outlet, NavLink, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useSync } from '../../context/SyncContext';
 import {
   LayoutDashboard,
   ShoppingCart,
-  Users,
-  CreditCard,
   TrendingUp,
-  UserCheck,
-  Receipt,
   Boxes,
-  ReceiptIndianRupee,
   BookOpen,
-  BarChart3,
-  UserCog,
-  AlertTriangle,
-  Settings,
+  ShieldCheck,
+  ChevronDown,
   LogOut,
   RefreshCw,
-  Wifi,
   WifiOff,
   CheckCircle2,
   Clock,
-  ShieldCheck,
+  AlertTriangle,
+  Circle,
+  Settings,
 } from 'lucide-react';
-
-interface NavItem {
-  to: string;
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  count?: number;
-}
 
 export const AppLayout: React.FC = () => {
   const { user, logout, isAdmin } = useAuth();
   const { state: syncState, triggerSync } = useSync();
   const navigate = useNavigate();
+  const location = useLocation();
+  const currentPath = location.pathname;
+
+  // Track accordion/dropdown expanded state
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+    purchases: currentPath.startsWith('/purchases') || currentPath.startsWith('/vendors') || currentPath.startsWith('/vendor-payments'),
+    sales: currentPath.startsWith('/sales') || currentPath.startsWith('/customers') || currentPath.startsWith('/customer-receipts'),
+    finance: currentPath.startsWith('/cashbook') || currentPath.startsWith('/expenses') || currentPath.startsWith('/reports'),
+    management: currentPath.startsWith('/employees') || currentPath.startsWith('/audits') || currentPath.startsWith('/conflicts') || currentPath.startsWith('/settings'),
+  });
+
+  // Automatically keep group open if current route matches
+  useEffect(() => {
+    if (currentPath.startsWith('/purchases') || currentPath.startsWith('/vendors') || currentPath.startsWith('/vendor-payments')) {
+      setOpenGroups((prev) => ({ ...prev, purchases: true }));
+    } else if (currentPath.startsWith('/sales') || currentPath.startsWith('/customers') || currentPath.startsWith('/customer-receipts')) {
+      setOpenGroups((prev) => ({ ...prev, sales: true }));
+    } else if (currentPath.startsWith('/cashbook') || currentPath.startsWith('/expenses') || currentPath.startsWith('/reports')) {
+      setOpenGroups((prev) => ({ ...prev, finance: true }));
+    } else if (currentPath.startsWith('/employees') || currentPath.startsWith('/audits') || currentPath.startsWith('/conflicts') || currentPath.startsWith('/settings')) {
+      setOpenGroups((prev) => ({ ...prev, management: true }));
+    }
+  }, [currentPath]);
+
+  const toggleGroup = (groupId: string) => {
+    setOpenGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
+  };
 
   const handleLogout = async () => {
     await logout();
@@ -84,101 +98,426 @@ export const AppLayout: React.FC = () => {
     }
   };
 
-  const adminNavItems: NavItem[] = [
-    { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
-    { to: '/purchases', icon: ShoppingCart, label: 'Buying (Purchases)' },
-    { to: '/vendors', icon: Users, label: 'Vendors' },
-    { to: '/vendor-payments', icon: CreditCard, label: 'Vendor Payments' },
-    { to: '/sales', icon: TrendingUp, label: 'Selling (Sales)' },
-    { to: '/customers', icon: UserCheck, label: 'Customers' },
-    { to: '/customer-receipts', icon: Receipt, label: 'Customer Receipts' },
-    { to: '/inventory', icon: Boxes, label: 'Products & Inventory' },
-    { to: '/expenses', icon: ReceiptIndianRupee, label: 'Dukan Expenses' },
-    { to: '/cashbook', icon: BookOpen, label: 'Cashbook' },
-    { to: '/reports', icon: BarChart3, label: 'Reports' },
-    { to: '/employees', icon: UserCog, label: 'Employees' },
-    { to: '/audits', icon: ShieldCheck, label: 'Audit Trail (آڈٹ لاگ)' },
-    { to: '/conflicts', icon: AlertTriangle, label: 'Sync Conflicts', count: syncState.openConflictCount },
-    { to: '/settings', icon: Settings, label: 'Settings & Backup' },
-  ];
-
-  const employeeNavItems: NavItem[] = [
-    { to: '/purchases', icon: ShoppingCart, label: 'Buying (Purchases)' },
-    { to: '/audits', icon: ShieldCheck, label: 'Audit Trail (آڈٹ لاگ)' },
-    { to: '/settings', icon: Settings, label: 'Account' },
-  ];
-
-  const navItems = isAdmin ? adminNavItems : employeeNavItems;
+  // Check if a path is active
+  const isPathActive = (to: string) => {
+    if (to === '/') return currentPath === '/';
+    return currentPath.startsWith(to);
+  };
 
   return (
     <div className="flex h-screen bg-[#F4F7F4] text-slate-900 overflow-hidden font-sans">
-      {/* Sidebar - Light Sage Green with Emerald Border */}
-      <aside className="w-[300px] bg-[#EBF5E8] border-r-4 border-[#166534] flex flex-col justify-between select-none shrink-0 shadow-lg z-20">
-        <div>
+      {/* Sleek, Adjusted Sidebar - Light Sage Green with Emerald Border */}
+      <aside className="w-[260px] bg-[#EBF5E8] border-r-4 border-[#166534] flex flex-col justify-between select-none shrink-0 shadow-lg z-20">
+        <div className="flex flex-col min-h-0 overflow-hidden">
           {/* Logo Brand Header */}
-          <div className="p-4 border-b border-emerald-900/10 bg-[#E2EFE0]/60 flex items-center gap-3.5">
-            <div className="w-14 h-14 rounded-2xl bg-white p-1 shadow-md border border-emerald-600/30 flex items-center justify-center shrink-0 overflow-hidden ring-2 ring-emerald-500/20">
+          <div className="p-3 border-b border-emerald-900/10 bg-[#E2EFE0]/70 flex items-center gap-3">
+            <div className="w-11 h-11 rounded-xl bg-white p-1 shadow-sm border border-emerald-600/30 flex items-center justify-center shrink-0 overflow-hidden ring-2 ring-emerald-500/20">
               <img src="/logo.jpg" alt="Corn Logo" className="w-full h-full object-contain" />
             </div>
-            <div className="min-w-0 flex-1 overflow-visible">
+            <div className="min-w-0 flex-1 overflow-hidden">
               <div
                 dir="rtl"
-                className="font-urdu text-[18px] font-bold text-[#14532D] leading-relaxed whitespace-nowrap drop-shadow-sm py-0.5"
+                className="font-urdu text-[16px] font-bold text-[#14532D] leading-snug whitespace-nowrap truncate"
               >
                 خالد ارشاد کمیشن ایجنٹس
               </div>
-              <div className="text-[11px] font-bold text-[#15803D] whitespace-nowrap tracking-tight">
+              <div className="text-[10px] font-bold text-[#15803D] whitespace-nowrap tracking-tight truncate">
                 Khalid Irshad Commission Agents
               </div>
-              <div dir="rtl" className="text-[10px] font-medium text-[#166534] mt-0.5 font-urdu">
+              <div dir="rtl" className="text-[9px] font-medium text-[#166534] font-urdu leading-tight">
                 غلہ منڈی و کمیشن شاپ
               </div>
             </div>
           </div>
 
-          {/* Nav links */}
-          <nav className="p-3 space-y-1.5 overflow-y-auto max-h-[calc(100vh-170px)]">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              return (
+          {/* Navigation Links - Packed & Combined into Dropdowns */}
+          <nav className="p-2.5 space-y-1 overflow-y-auto flex-1">
+            {/* 1. Dashboard (Standalone) */}
+            {isAdmin && (
+              <NavLink
+                to="/"
+                end
+                className={({ isActive }) =>
+                  `flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all ${
+                    isActive
+                      ? 'light-beam-active shadow-sm'
+                      : 'text-slate-700 hover:text-[#14532D] hover:bg-[#DDEED8]/70 font-semibold'
+                  }`
+                }
+              >
+                <div className="flex items-center gap-2.5">
+                  <LayoutDashboard className="w-4 h-4 shrink-0 text-[#15803D]" />
+                  <span>Dashboard</span>
+                </div>
+              </NavLink>
+            )}
+
+            {/* Admin Groupings */}
+            {isAdmin ? (
+              <>
+                {/* 2. Purchases Group (خریداری) */}
+                <div className="space-y-0.5">
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup('purchases')}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all ${
+                      openGroups.purchases || ['/purchases', '/vendors', '/vendor-payments'].some(isPathActive)
+                        ? 'text-[#14532D] bg-[#E2EFE0]/60'
+                        : 'text-slate-700 hover:text-[#14532D] hover:bg-[#DDEED8]/50'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <ShoppingCart className="w-4 h-4 text-[#15803D] shrink-0" />
+                      <span>Purchases (خریداری)</span>
+                    </div>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 text-slate-500 transition-transform duration-200 ${
+                        openGroups.purchases ? 'rotate-180 text-[#15803D]' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {openGroups.purchases && (
+                    <div className="pl-6 pr-1 space-y-1 pt-0.5 pb-1 border-l-2 border-emerald-600/30 ml-4">
+                      <NavLink
+                        to="/purchases"
+                        className={({ isActive }) =>
+                          `flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-all ${
+                            isActive
+                              ? 'light-beam-active'
+                              : 'text-slate-700 hover:text-[#14532D] hover:bg-[#DDEED8]/70 font-medium'
+                          }`
+                        }
+                      >
+                        <span>Purchase Bills</span>
+                      </NavLink>
+                      <NavLink
+                        to="/vendors"
+                        className={({ isActive }) =>
+                          `flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-all ${
+                            isActive
+                              ? 'light-beam-active'
+                              : 'text-slate-700 hover:text-[#14532D] hover:bg-[#DDEED8]/70 font-medium'
+                          }`
+                        }
+                      >
+                        <span>Suppliers (بیوپاری)</span>
+                      </NavLink>
+                      <NavLink
+                        to="/vendor-payments"
+                        className={({ isActive }) =>
+                          `flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-all ${
+                            isActive
+                              ? 'light-beam-active'
+                              : 'text-slate-700 hover:text-[#14532D] hover:bg-[#DDEED8]/70 font-medium'
+                          }`
+                        }
+                      >
+                        <span>Supplier Payments</span>
+                      </NavLink>
+                    </div>
+                  )}
+                </div>
+
+                {/* 3. Sales Group (فروخت) */}
+                <div className="space-y-0.5">
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup('sales')}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all ${
+                      openGroups.sales || ['/sales', '/customers', '/customer-receipts'].some(isPathActive)
+                        ? 'text-[#14532D] bg-[#E2EFE0]/60'
+                        : 'text-slate-700 hover:text-[#14532D] hover:bg-[#DDEED8]/50'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <TrendingUp className="w-4 h-4 text-[#15803D] shrink-0" />
+                      <span>Sales (فروخت)</span>
+                    </div>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 text-slate-500 transition-transform duration-200 ${
+                        openGroups.sales ? 'rotate-180 text-[#15803D]' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {openGroups.sales && (
+                    <div className="pl-6 pr-1 space-y-1 pt-0.5 pb-1 border-l-2 border-emerald-600/30 ml-4">
+                      <NavLink
+                        to="/sales"
+                        className={({ isActive }) =>
+                          `flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-all ${
+                            isActive
+                              ? 'light-beam-active'
+                              : 'text-slate-700 hover:text-[#14532D] hover:bg-[#DDEED8]/70 font-medium'
+                          }`
+                        }
+                      >
+                        <span>Sales Invoices</span>
+                      </NavLink>
+                      <NavLink
+                        to="/customers"
+                        className={({ isActive }) =>
+                          `flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-all ${
+                            isActive
+                              ? 'light-beam-active'
+                              : 'text-slate-700 hover:text-[#14532D] hover:bg-[#DDEED8]/70 font-medium'
+                          }`
+                        }
+                      >
+                        <span>Customers (گاہک)</span>
+                      </NavLink>
+                      <NavLink
+                        to="/customer-receipts"
+                        className={({ isActive }) =>
+                          `flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-all ${
+                            isActive
+                              ? 'light-beam-active'
+                              : 'text-slate-700 hover:text-[#14532D] hover:bg-[#DDEED8]/70 font-medium'
+                          }`
+                        }
+                      >
+                        <span>Customer Receipts</span>
+                      </NavLink>
+                    </div>
+                  )}
+                </div>
+
+                {/* 4. Products & Stock (Standalone) */}
                 <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.to === '/'}
+                  to="/inventory"
                   className={({ isActive }) =>
-                    `flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all shadow-sm ${
+                    `flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all ${
                       isActive
-                        ? 'bg-[#CBE9B8] text-[#14532D] font-bold border border-[#A6D88E]/80 shadow-emerald-900/10'
-                        : 'text-slate-700 hover:text-[#14532D] hover:bg-[#DDEED8]/70'
+                        ? 'light-beam-active shadow-sm'
+                        : 'text-slate-700 hover:text-[#14532D] hover:bg-[#DDEED8]/70 font-semibold'
                     }`
                   }
                 >
-                  <div className="flex items-center gap-3">
-                    <Icon className="w-4 h-4 shrink-0 text-[#15803D]" />
-                    <span>{item.label}</span>
+                  <div className="flex items-center gap-2.5">
+                    <Boxes className="w-4 h-4 shrink-0 text-[#15803D]" />
+                    <span>Stock & Products</span>
                   </div>
-                  {item.count && item.count > 0 ? (
-                    <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-500 text-slate-950 shadow-sm font-mono">
-                      {item.count}
-                    </span>
-                  ) : null}
                 </NavLink>
-              );
-            })}
+
+                {/* 5. Finance & Accounts Group */}
+                <div className="space-y-0.5">
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup('finance')}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all ${
+                      openGroups.finance || ['/cashbook', '/expenses', '/reports'].some(isPathActive)
+                        ? 'text-[#14532D] bg-[#E2EFE0]/60'
+                        : 'text-slate-700 hover:text-[#14532D] hover:bg-[#DDEED8]/50'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <BookOpen className="w-4 h-4 text-[#15803D] shrink-0" />
+                      <span>Accounts & Expenses</span>
+                    </div>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 text-slate-500 transition-transform duration-200 ${
+                        openGroups.finance ? 'rotate-180 text-[#15803D]' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {openGroups.finance && (
+                    <div className="pl-6 pr-1 space-y-1 pt-0.5 pb-1 border-l-2 border-emerald-600/30 ml-4">
+                      <NavLink
+                        to="/cashbook"
+                        className={({ isActive }) =>
+                          `flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-all ${
+                            isActive
+                              ? 'light-beam-active'
+                              : 'text-slate-700 hover:text-[#14532D] hover:bg-[#DDEED8]/70 font-medium'
+                          }`
+                        }
+                      >
+                        <span>Daily Cashbook (روکڑ)</span>
+                      </NavLink>
+                      <NavLink
+                        to="/expenses"
+                        className={({ isActive }) =>
+                          `flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-all ${
+                            isActive
+                              ? 'light-beam-active'
+                              : 'text-slate-700 hover:text-[#14532D] hover:bg-[#DDEED8]/70 font-medium'
+                          }`
+                        }
+                      >
+                        <span>Shop Expenses</span>
+                      </NavLink>
+                      <NavLink
+                        to="/reports"
+                        className={({ isActive }) =>
+                          `flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-all ${
+                            isActive
+                              ? 'light-beam-active'
+                              : 'text-slate-700 hover:text-[#14532D] hover:bg-[#DDEED8]/70 font-medium'
+                          }`
+                        }
+                      >
+                        <span>Profit & Reports</span>
+                      </NavLink>
+                    </div>
+                  )}
+                </div>
+
+                {/* 6. Management & System Group */}
+                <div className="space-y-0.5">
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup('management')}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all ${
+                      openGroups.management || ['/employees', '/audits', '/conflicts', '/settings'].some(isPathActive)
+                        ? 'text-[#14532D] bg-[#E2EFE0]/60'
+                        : 'text-slate-700 hover:text-[#14532D] hover:bg-[#DDEED8]/50'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <ShieldCheck className="w-4 h-4 text-[#15803D] shrink-0" />
+                      <span>Management</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {syncState.openConflictCount > 0 && (
+                        <span className="px-1.5 py-0.2 text-[9px] font-bold rounded-full bg-rose-500 text-white font-mono">
+                          {syncState.openConflictCount}
+                        </span>
+                      )}
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 text-slate-500 transition-transform duration-200 ${
+                          openGroups.management ? 'rotate-180 text-[#15803D]' : ''
+                        }`}
+                      />
+                    </div>
+                  </button>
+
+                  {openGroups.management && (
+                    <div className="pl-6 pr-1 space-y-1 pt-0.5 pb-1 border-l-2 border-emerald-600/30 ml-4">
+                      <NavLink
+                        to="/employees"
+                        className={({ isActive }) =>
+                          `flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-all ${
+                            isActive
+                              ? 'light-beam-active'
+                              : 'text-slate-700 hover:text-[#14532D] hover:bg-[#DDEED8]/70 font-medium'
+                          }`
+                        }
+                      >
+                        <span>Staff & Passwords (یوزرز و پاس ورڈ)</span>
+                      </NavLink>
+                      <NavLink
+                        to="/audits"
+                        className={({ isActive }) =>
+                          `flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-all ${
+                            isActive
+                              ? 'light-beam-active'
+                              : 'text-slate-700 hover:text-[#14532D] hover:bg-[#DDEED8]/70 font-medium'
+                          }`
+                        }
+                      >
+                        <span>Audit Trail (آڈٹ لاگ)</span>
+                      </NavLink>
+                      <NavLink
+                        to="/conflicts"
+                        className={({ isActive }) =>
+                          `flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-all ${
+                            isActive
+                              ? 'light-beam-active'
+                              : 'text-slate-700 hover:text-[#14532D] hover:bg-[#DDEED8]/70 font-medium'
+                          }`
+                        }
+                      >
+                        <span>Sync Conflicts</span>
+                        {syncState.openConflictCount > 0 && (
+                          <span className="px-1.5 py-0.2 text-[9px] font-bold rounded-full bg-rose-500 text-white font-mono">
+                            {syncState.openConflictCount}
+                          </span>
+                        )}
+                      </NavLink>
+                      <NavLink
+                        to="/settings"
+                        className={({ isActive }) =>
+                          `flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-all ${
+                            isActive
+                              ? 'light-beam-active'
+                              : 'text-slate-700 hover:text-[#14532D] hover:bg-[#DDEED8]/70 font-medium'
+                          }`
+                        }
+                      >
+                        <span>Settings & Backup</span>
+                      </NavLink>
+                    </div>
+                  )}
+                </div>
+              </>
+            ) : (
+              /* Employee Mode Navigation */
+              <div className="space-y-1">
+                <NavLink
+                  to="/purchases"
+                  className={({ isActive }) =>
+                    `flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all ${
+                      isActive
+                        ? 'light-beam-active shadow-sm'
+                        : 'text-slate-700 hover:text-[#14532D] hover:bg-[#DDEED8]/70 font-semibold'
+                    }`
+                  }
+                >
+                  <div className="flex items-center gap-2.5">
+                    <ShoppingCart className="w-4 h-4 shrink-0 text-[#15803D]" />
+                    <span>Purchase Bills</span>
+                  </div>
+                </NavLink>
+
+                <NavLink
+                  to="/audits"
+                  className={({ isActive }) =>
+                    `flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all ${
+                      isActive
+                        ? 'light-beam-active shadow-sm'
+                        : 'text-slate-700 hover:text-[#14532D] hover:bg-[#DDEED8]/70 font-semibold'
+                    }`
+                  }
+                >
+                  <div className="flex items-center gap-2.5">
+                    <ShieldCheck className="w-4 h-4 shrink-0 text-[#15803D]" />
+                    <span>Audit Trail (آڈٹ لاگ)</span>
+                  </div>
+                </NavLink>
+
+                <NavLink
+                  to="/settings"
+                  className={({ isActive }) =>
+                    `flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all ${
+                      isActive
+                        ? 'light-beam-active shadow-sm'
+                        : 'text-slate-700 hover:text-[#14532D] hover:bg-[#DDEED8]/70 font-semibold'
+                    }`
+                  }
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Settings className="w-4 h-4 shrink-0 text-[#15803D]" />
+                    <span>Account Settings</span>
+                  </div>
+                </NavLink>
+              </div>
+            )}
           </nav>
         </div>
 
         {/* Sidebar Footer User Info */}
-        <div className="p-3.5 border-t border-emerald-900/10 bg-[#E2EFE0]/50">
+        <div className="p-3 border-t border-emerald-900/10 bg-[#E2EFE0]/60">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5 overflow-hidden">
               <div className="w-8 h-8 rounded-full bg-[#15803D] text-white flex items-center justify-center text-xs font-bold shrink-0 shadow-sm">
                 {user?.fullName.charAt(0).toUpperCase()}
               </div>
               <div className="overflow-hidden">
-                <div className="text-xs font-semibold text-slate-800 truncate">{user?.fullName}</div>
+                <div className="text-xs font-bold text-slate-900 truncate">{user?.fullName}</div>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] px-1.5 py-0.2 rounded font-mono font-semibold bg-[#DCFCE7] text-[#15803D] border border-[#86EFAC]/60">
+                  <span className="text-[9px] px-1.5 py-0.2 rounded font-mono font-bold bg-[#DCFCE7] text-[#15803D] border border-[#86EFAC]/60">
                     {user?.role}
                   </span>
                   <span className="text-[10px] text-slate-500 font-mono">{syncState.deviceId}</span>

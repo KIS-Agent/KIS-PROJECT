@@ -4,6 +4,7 @@ import {
   formatDocumentNumber,
   CustomerReceipt,
   CustomerReceiptInput,
+  PaymentMethod,
   PaymentStatus,
   SyncStatus,
   OperationType,
@@ -251,5 +252,237 @@ export class ReceiptsRepository {
       syncStatus: row.sync_status as SyncStatus,
       createdAt: String(row.created_at),
     }));
+  }
+
+  async deleteReceipt(receiptId: string, userId: string, deviceCode: string): Promise<boolean> {
+    const receipt = await this.getReceiptById(receiptId);
+    if (!receipt) {
+      throw new Error('Customer receipt not found.');
+    }
+
+    const now = new Date().toISOString();
+    const batch: Array<{ sql: string; args: any[] }> = [];
+
+    // 1. Revert allocations on sales
+    if (receipt.allocations && receipt.allocations.length > 0) {
+      for (const alloc of receipt.allocations) {
+        const saleRes = await this.client.execute({
+          sql: `SELECT total_amount_cents, received_amount_cents FROM sales WHERE id = ?`,
+          args: [alloc.saleId],
+        });
+        const sRow = saleRes.rows[0];
+        if (sRow) {
+          const tot = Number(sRow.total_amount_cents);
+          const currentRec = Number(sRow.received_amount_cents);
+          const newRec = Math.max(0, currentRec - alloc.allocatedAmountCents);
+          const newRemaining = Math.max(0, tot - newRec);
+          const newStatus =
+            newRec <= 0 ? PaymentStatus.UNPAID : newRec >= tot ? PaymentStatus.PAID : PaymentStatus.PARTIALLY_PAID;
+
+          batch.push({
+            sql: `
+              UPDATE sales SET
+                received_amount_cents = ?,
+                remaining_amount_cents = ?,
+                payment_status = ?,
+                updated_at = ?
+              WHERE id = ?
+            `,
+            args: [newRec, newRemaining, newStatus, now, alloc.saleId],
+          });
+        }
+      }
+    }
+
+    // 2. Delete allocations
+    batch.push({
+      sql: `DELETE FROM customer_receipt_allocations WHERE receipt_id = ?`,
+      args: [receiptId],
+    });
+
+    // 3. Delete cash ledger entry
+    batch.push({
+      sql: `DELETE FROM cash_ledger WHERE reference_type = 'CUSTOMER_RECEIPT' AND reference_id = ?`,
+      args: [receiptId],
+    });
+
+    // 4. Delete the receipt
+    batch.push({
+      sql: `DELETE FROM customer_receipts WHERE id = ?`,
+      args: [receiptId],
+    });
+
+    // 5. Outbox Operation
+    batch.push({
+      sql: `
+        INSERT INTO sync_outbox (
+          id, operation_id, device_id, operation_type, entity_type,
+          entity_id, payload, attempts, status, created_at
+        ) VALUES (?, ?, ?, 'DELETE_CUSTOMER_RECEIPT', 'customer_receipt', ?, ?, 0, 'PENDING', ?)
+      `,
+      args: [
+        generateUUID(),
+        generateUUID(),
+        deviceCode,
+        receiptId,
+        JSON.stringify({ receiptId, docNumber: receipt.docNumber, userId }),
+        now,
+      ],
+    });
+
+    await this.client.batch(batch, 'write');
+    return true;
+  }
+
+  async updateReceipt(
+    receiptId: string,
+    input: {
+      receiptDate: string;
+      paymentMethod: PaymentMethod;
+      referenceNo?: string;
+      notes?: string;
+      amountCents?: number;
+      allocations?: Array<{ saleId: string; allocatedAmountCents: number }>;
+    },
+    userId: string,
+    deviceCode: string
+  ): Promise<CustomerReceipt> {
+    const existing = await this.getReceiptById(receiptId);
+    if (!existing) {
+      throw new Error('Customer receipt not found.');
+    }
+
+    const now = new Date().toISOString();
+    const batch: Array<{ sql: string; args: any[] }> = [];
+
+    const newAmountCents = input.amountCents !== undefined ? input.amountCents : existing.amountCents;
+
+    // Handle allocation changes if provided
+    if (input.allocations !== undefined) {
+      const saleDeltas = new Map<string, number>();
+
+      for (const a of existing.allocations || []) {
+        saleDeltas.set(a.saleId, (saleDeltas.get(a.saleId) || 0) - a.allocatedAmountCents);
+      }
+      for (const a of input.allocations) {
+        saleDeltas.set(a.saleId, (saleDeltas.get(a.saleId) || 0) + a.allocatedAmountCents);
+      }
+
+      for (const [saleId, delta] of saleDeltas.entries()) {
+        if (delta === 0) continue;
+        const sRes = await this.client.execute({
+          sql: `SELECT total_amount_cents, received_amount_cents FROM sales WHERE id = ?`,
+          args: [saleId],
+        });
+        if (sRes.rows[0]) {
+          const tot = Number(sRes.rows[0].total_amount_cents);
+          const currRec = Number(sRes.rows[0].received_amount_cents);
+          const newRec = Math.max(0, currRec + delta);
+          const newRemaining = Math.max(0, tot - newRec);
+          const newStatus =
+            newRec <= 0 ? PaymentStatus.UNPAID : newRec >= tot ? PaymentStatus.PAID : PaymentStatus.PARTIALLY_PAID;
+
+          batch.push({
+            sql: `
+              UPDATE sales SET
+                received_amount_cents = ?,
+                remaining_amount_cents = ?,
+                payment_status = ?,
+                updated_at = ?
+              WHERE id = ?
+            `,
+            args: [newRec, newRemaining, newStatus, now, saleId],
+          });
+        }
+      }
+
+      // Delete old allocations and insert new ones
+      batch.push({
+        sql: `DELETE FROM customer_receipt_allocations WHERE receipt_id = ?`,
+        args: [receiptId],
+      });
+
+      for (const alloc of input.allocations) {
+        batch.push({
+          sql: `
+            INSERT INTO customer_receipt_allocations (id, receipt_id, sale_id, allocated_amount_cents)
+            VALUES (?, ?, ?, ?)
+          `,
+          args: [generateUUID(), receiptId, alloc.saleId, alloc.allocatedAmountCents],
+        });
+      }
+    }
+
+    // Update Cash Ledger Entry
+    batch.push({
+      sql: `
+        UPDATE cash_ledger SET
+          entry_date = ?,
+          amount_cents = ?,
+          payment_method = ?,
+          description = ?
+        WHERE reference_type = 'CUSTOMER_RECEIPT' AND reference_id = ?
+      `,
+      args: [
+        input.receiptDate,
+        newAmountCents,
+        input.paymentMethod,
+        `Customer Receipt ${existing.docNumber} (${input.referenceNo || 'Direct'})`,
+        receiptId,
+      ],
+    });
+
+    // Update Customer Receipt
+    batch.push({
+      sql: `
+        UPDATE customer_receipts SET
+          receipt_date = ?,
+          amount_cents = ?,
+          payment_method = ?,
+          reference_no = ?,
+          notes = ?,
+          sync_status = 'PENDING'
+        WHERE id = ?
+      `,
+      args: [
+        input.receiptDate,
+        newAmountCents,
+        input.paymentMethod,
+        input.referenceNo || null,
+        input.notes || null,
+        receiptId,
+      ],
+    });
+
+    // Sync outbox
+    batch.push({
+      sql: `
+        INSERT INTO sync_outbox (
+          id, operation_id, device_id, operation_type, entity_type,
+          entity_id, payload, attempts, status, created_at
+        ) VALUES (?, ?, ?, 'UPDATE_CUSTOMER_RECEIPT', 'customer_receipt', ?, ?, 0, 'PENDING', ?)
+      `,
+      args: [
+        generateUUID(),
+        generateUUID(),
+        deviceCode,
+        receiptId,
+        JSON.stringify({
+          receiptId,
+          docNumber: existing.docNumber,
+          receiptDate: input.receiptDate,
+          amountCents: newAmountCents,
+          paymentMethod: input.paymentMethod,
+          referenceNo: input.referenceNo,
+          notes: input.notes,
+          allocations: input.allocations,
+          userId,
+        }),
+        now,
+      ],
+    });
+
+    await this.client.batch(batch, 'write');
+    return (await this.getReceiptById(receiptId))!;
   }
 }

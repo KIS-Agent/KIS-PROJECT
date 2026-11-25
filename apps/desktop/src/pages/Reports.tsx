@@ -1,123 +1,214 @@
 import React, { useState, useEffect } from 'react';
 import {
-  BarChart3,
   Printer,
   Download,
   Calendar,
+  ShoppingCart,
   TrendingUp,
-  Boxes,
-  Users,
-  Wallet,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Filter,
 } from 'lucide-react';
-import {
-  FinancialSummary,
-  formatCurrency,
-} from '@inventory/shared';
+import { formatCurrency } from '@inventory/shared';
+import { getDateRangeForPreset, DatePeriodPreset } from '../utils/dates';
+
+interface TransactionRow {
+  id: string;
+  date: string;
+  voucherNo: string;
+  accountNo: string;
+  accountName: string;
+  type: 'PURCHASE' | 'SALE' | 'RECEIPT' | 'PAYMENT' | 'EXPENSE';
+  description: string;
+  purchaseAmountCents: number;
+  saleAmountCents: number;
+  debitCents: number;
+  creditCents: number;
+  runningBalanceCents: number;
+}
 
 export const Reports: React.FC = () => {
-  const [periodPreset, setPeriodPreset] = useState<'today' | 'last7' | 'thisMonth' | 'prevMonth' | 'custom'>('thisMonth');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
-  const [summary, setSummary] = useState<FinancialSummary | null>(null);
-  const [monthlyData, setMonthlyData] = useState<any[]>([]);
+  const [periodPreset, setPeriodPreset] = useState<DatePeriodPreset>('thisMonth');
+  const initialDates = getDateRangeForPreset('thisMonth');
+  const [startDate, setStartDate] = useState(initialDates.startDate);
+  const [endDate, setEndDate] = useState(initialDates.endDate);
+
+  const [transactions, setTransactions] = useState<TransactionRow[]>([]);
+  const [typeFilter, setTypeFilter] = useState<string>('ALL');
+  const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
 
-  // Set date ranges according to presets
-  useEffect(() => {
-    const now = new Date();
-    const today = now.toISOString().slice(0, 10);
-
-    if (periodPreset === 'today') {
-      setStartDate(today);
-      setEndDate(today);
-    } else if (periodPreset === 'last7') {
-      const past = new Date();
-      past.setDate(past.getDate() - 7);
-      setStartDate(past.toISOString().slice(0, 10));
-      setEndDate(today);
-    } else if (periodPreset === 'thisMonth') {
-      const firstDay = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
-      setStartDate(firstDay);
-      setEndDate(today);
-    } else if (periodPreset === 'prevMonth') {
-      const firstDay = new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString().slice(0, 10);
-      const lastDay = new Date(now.getFullYear(), now.getMonth(), 0).toISOString().slice(0, 10);
-      setStartDate(firstDay);
-      setEndDate(lastDay);
+  // Handle Preset Changes
+  const handlePresetChange = (preset: DatePeriodPreset) => {
+    setPeriodPreset(preset);
+    if (preset !== 'custom') {
+      const range = getDateRangeForPreset(preset);
+      setStartDate(range.startDate);
+      setEndDate(range.endDate);
     }
-  }, [periodPreset]);
+  };
 
-  const loadReports = async () => {
+  const loadReportData = async () => {
     if (!startDate || !endDate || !window.electronAPI) return;
     setLoading(true);
     try {
-      const year = new Date().getFullYear();
-      const [sum, mData] = await Promise.all([
-        window.electronAPI.getFinancialSummary(startDate, endDate),
-        window.electronAPI.getMonthlyReport(year),
-      ]);
-      setSummary(sum);
-      setMonthlyData(mData);
+      const data = await window.electronAPI.getTransactionReport(startDate, endDate);
+      setTransactions(data || []);
     } catch (err) {
-      console.error('Failed to load reports:', err);
+      console.error('Failed to load transaction report:', err);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadReports();
+    loadReportData();
   }, [startDate, endDate]);
 
+  const filtered = transactions.filter((t) => {
+    if (typeFilter !== 'ALL' && t.type !== typeFilter) return false;
+    if (!search) return true;
+    const term = search.toLowerCase();
+    return (
+      t.voucherNo.toLowerCase().includes(term) ||
+      t.accountName.toLowerCase().includes(term) ||
+      t.accountNo.toLowerCase().includes(term) ||
+      t.description.toLowerCase().includes(term)
+    );
+  });
+
+  // Calculate Totals for the table footer & KPI cards
+  const totalPurchases = filtered.reduce((acc, t) => acc + t.purchaseAmountCents, 0);
+  const totalSales = filtered.reduce((acc, t) => acc + t.saleAmountCents, 0);
+  const totalDebit = filtered.reduce((acc, t) => acc + t.debitCents, 0);
+  const totalCredit = filtered.reduce((acc, t) => acc + t.creditCents, 0);
+  const netBalance = totalDebit - totalCredit;
+
   const exportCSV = () => {
-    if (!summary) return;
-    const rows = [
-      ['Metric', 'Amount (PKR)'],
-      ['Period Start', summary.periodStart],
-      ['Period End', summary.periodEnd],
-      ['Gross Revenue (Sales)', (summary.totalSalesCents / 100).toFixed(2)],
-      ['Cost of Goods Sold (COGS)', (summary.costOfGoodsSoldCents / 100).toFixed(2)],
-      ['Gross Trading Profit', (summary.grossProfitCents / 100).toFixed(2)],
-      ['Operating Expenses (Dukan)', (summary.operatingExpensesCents / 100).toFixed(2)],
-      ['Estimated Net Profit', (summary.netProfitCents / 100).toFixed(2)],
-      ['Cash Received', (summary.cashReceivedCents / 100).toFixed(2)],
-      ['Cash Disbursed', (summary.cashPaidCents / 100).toFixed(2)],
-      ['Closing Cash Balance', (summary.closingCashCents / 100).toFixed(2)],
-      ['Outstanding Trade Receivables', (summary.totalReceivablesCents / 100).toFixed(2)],
-      ['Outstanding Trade Payables', (summary.totalPayablesCents / 100).toFixed(2)],
-      ['Total Stock Inventory Valuation', (summary.totalStockValuationCents / 100).toFixed(2)],
+    if (filtered.length === 0) {
+      alert('No transactions to export for the selected period.');
+      return;
+    }
+
+    const headers = [
+      'Date',
+      'Voucher No',
+      'Account No',
+      'Account Name',
+      'Type',
+      'Description / Items & Rates',
+      'Purchase Amount (PKR)',
+      'Sale Amount (PKR)',
+      'Debit (PKR)',
+      'Credit (PKR)',
+      'Running Balance (PKR)',
     ];
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + rows.map((e) => e.join(',')).join('\n');
+    const rows = filtered.map((t) => [
+      `"${t.date}"`,
+      `"${t.voucherNo}"`,
+      `"${t.accountNo}"`,
+      `"${t.accountName.replace(/"/g, '""')}"`,
+      `"${t.type}"`,
+      `"${t.description.replace(/"/g, '""')}"`,
+      t.purchaseAmountCents ? (t.purchaseAmountCents / 100).toFixed(2) : '0.00',
+      t.saleAmountCents ? (t.saleAmountCents / 100).toFixed(2) : '0.00',
+      t.debitCents ? (t.debitCents / 100).toFixed(2) : '0.00',
+      t.creditCents ? (t.creditCents / 100).toFixed(2) : '0.00',
+      (t.runningBalanceCents / 100).toFixed(2),
+    ]);
+
+    // Summary row
+    rows.push([
+      '"TOTAL"',
+      '""',
+      '""',
+      `"Total (${filtered.length} records)"`,
+      '""',
+      '""',
+      (totalPurchases / 100).toFixed(2),
+      (totalSales / 100).toFixed(2),
+      (totalDebit / 100).toFixed(2),
+      (totalCredit / 100).toFixed(2),
+      (netBalance / 100).toFixed(2),
+    ]);
+
+    const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `financial-report-${summary.periodStart}-to-${summary.periodEnd}.csv`);
+    link.setAttribute('download', `monthly-overview-report-${startDate}-to-${endDate}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
   };
 
+  const getTypeBadge = (type: TransactionRow['type']) => {
+    switch (type) {
+      case 'PURCHASE':
+        return (
+          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-300">
+            خریداری (Purchase)
+          </span>
+        );
+      case 'SALE':
+        return (
+          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#EDF9EE] text-[#15803D] border border-[#BDE5BF]">
+            فروخت (Sale)
+          </span>
+        );
+      case 'RECEIPT':
+        return (
+          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-50 text-sky-800 border border-sky-300">
+            وصولی (Receipt)
+          </span>
+        );
+      case 'PAYMENT':
+        return (
+          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-800 border border-purple-300">
+            ادائیگی (Payment)
+          </span>
+        );
+      case 'EXPENSE':
+        return (
+          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+            خرچہ (Expense)
+          </span>
+        );
+      default:
+        return null;
+    }
+  };
+
   return (
     <div className="space-y-6">
-      {/* Header & Export Actions */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-slate-900 border border-slate-800 p-5 rounded-2xl print:hidden">
+      {/* 1. Header & Top Action Bar */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white border border-slate-200/80 shadow-sm p-5 rounded-2xl print:hidden">
         <div>
-          <h1 className="text-xl font-bold text-white tracking-wide">Financial & Trading Reports</h1>
-          <p className="text-xs text-slate-400 mt-0.5">Audited Profit & Loss, Balance Position, and COGS Reconciliation</p>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-xl font-extrabold text-slate-900 tracking-wide">
+              Monthly Overview & Transaction Reports
+            </h1>
+            <span dir="rtl" className="font-urdu text-sm font-bold text-[#15803D]">
+              (ماہانہ تجارتی و کھاتہ رپورٹ)
+            </span>
+          </div>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Complete transaction ledger summary: buyers, sellers, item details, purchases, sales, debit, credit & balances
+          </p>
         </div>
 
         <div className="flex items-center gap-2.5">
           <button
             onClick={exportCSV}
-            className="flex items-center gap-2 px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl text-xs font-semibold transition-colors"
+            className="flex items-center gap-2 px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 shadow-sm rounded-xl text-xs font-semibold transition-colors"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Export CSV</span>
           </button>
           <button
             onClick={() => window.print()}
-            className="flex items-center gap-2 px-4 py-2.5 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-semibold shadow-md shadow-sky-950 transition-colors"
+            className="flex items-center gap-2 px-4 py-2.5 bg-[#15803D] hover:bg-[#166534] text-white rounded-xl text-xs font-semibold shadow-sm transition-colors"
           >
             <Printer className="w-4 h-4" />
             <span>Print Report</span>
@@ -125,23 +216,23 @@ export const Reports: React.FC = () => {
         </div>
       </div>
 
-      {/* Filter Presets (Hidden in print) */}
-      <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl flex flex-wrap items-center justify-between gap-4 print:hidden">
-        <div className="flex flex-wrap gap-2 text-xs">
+      {/* 2. Date Selection & Presets Bar */}
+      <div className="bg-white border border-slate-200/80 shadow-sm p-4 rounded-xl flex flex-wrap items-center justify-between gap-4 print:hidden">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
           {[
-            { id: 'today', label: 'Today' },
-            { id: 'last7', label: 'Last 7 Days' },
-            { id: 'thisMonth', label: 'This Month' },
-            { id: 'prevMonth', label: 'Previous Month' },
+            { id: 'today', label: 'Today (آج)' },
+            { id: 'last7', label: 'Last 7 Days (پچھلے 7 دن)' },
+            { id: 'thisMonth', label: 'This Month (موجودہ مہینہ)' },
+            { id: 'prevMonth', label: 'Previous Month (پچھلا مہینہ)' },
             { id: 'custom', label: 'Custom Range' },
           ].map((preset) => (
             <button
               key={preset.id}
-              onClick={() => setPeriodPreset(preset.id as any)}
-              className={`px-3 py-1.5 rounded-lg font-medium transition-colors ${
+              onClick={() => handlePresetChange(preset.id as DatePeriodPreset)}
+              className={`px-3 py-1.5 rounded-lg font-semibold transition-colors ${
                 periodPreset === preset.id
-                  ? 'bg-sky-600 text-white'
-                  : 'bg-slate-950 text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#15803D] text-white shadow-sm'
+                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
               }`}
             >
               {preset.label}
@@ -150,6 +241,7 @@ export const Reports: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 text-xs">
+          <span className="text-slate-500 font-medium">Select Dates:</span>
           <input
             type="date"
             value={startDate}
@@ -157,9 +249,9 @@ export const Reports: React.FC = () => {
               setPeriodPreset('custom');
               setStartDate(e.target.value);
             }}
-            className="px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-slate-100"
+            className="px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white"
           />
-          <span className="text-slate-500">to</span>
+          <span className="text-slate-400 font-medium">to</span>
           <input
             type="date"
             value={endDate}
@@ -167,173 +259,206 @@ export const Reports: React.FC = () => {
               setPeriodPreset('custom');
               setEndDate(e.target.value);
             }}
-            className="px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-slate-100"
+            className="px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white"
           />
         </div>
       </div>
 
-      {/* Printable Report Section */}
-      <div className="printable-area space-y-6">
+      {/* 3. Summary KPI Overview for Selected Period */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 print:hidden">
+        <div className="bg-white border border-slate-200/80 shadow-sm p-4 rounded-2xl">
+          <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
+            <span>Total Purchases (خریداری)</span>
+            <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center">
+              <ShoppingCart className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-2 text-xl font-extrabold text-slate-900 tracking-tight">
+            {formatCurrency(totalPurchases)}
+          </div>
+          <div className="mt-1 text-[11px] text-slate-400">Total inbound grain stock value</div>
+        </div>
+
+        <div className="bg-white border border-slate-200/80 shadow-sm p-4 rounded-2xl">
+          <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
+            <span>Total Sales (فروخت)</span>
+            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-[#15803D] border border-emerald-200 flex items-center justify-center">
+              <TrendingUp className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-2 text-xl font-extrabold text-[#15803D] tracking-tight">
+            {formatCurrency(totalSales)}
+          </div>
+          <div className="mt-1 text-[11px] text-slate-400">Total customer revenue invoiced</div>
+        </div>
+
+        <div className="bg-white border border-slate-200/80 shadow-sm p-4 rounded-2xl">
+          <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
+            <span>Total Debit Inflow (آمدن)</span>
+            <div className="w-8 h-8 rounded-lg bg-sky-50 text-sky-700 border border-sky-200 flex items-center justify-center">
+              <ArrowDownLeft className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-2 text-xl font-extrabold text-sky-700 tracking-tight">
+            +{formatCurrency(totalDebit)}
+          </div>
+          <div className="mt-1 text-[11px] text-slate-400">Sales revenue + customer collections</div>
+        </div>
+
+        <div className="bg-white border border-slate-200/80 shadow-sm p-4 rounded-2xl">
+          <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
+            <span>Total Credit Outflow (خرچ)</span>
+            <div className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 border border-rose-200 flex items-center justify-center">
+              <ArrowUpRight className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-2 text-xl font-extrabold text-rose-600 tracking-tight">
+            -{formatCurrency(totalCredit)}
+          </div>
+          <div className="mt-1 text-[11px] text-slate-400">Purchases + supplier payments + expenses</div>
+        </div>
+      </div>
+
+      {/* 4. Monthly Overview Transaction Table */}
+      <div className="bg-white border border-slate-200/80 shadow-sm rounded-2xl overflow-hidden shadow-sm printable-area">
         {/* Printable Header */}
-        <div className="hidden print:block border-b-2 border-slate-900 pb-4 mb-6">
-          <h1 className="text-2xl font-black uppercase text-slate-900">ENTERPRISE FINANCIAL STATEMENT</h1>
-          <div className="text-xs text-slate-600 mt-1">
-            Reporting Period: {startDate} to {endDate}
-          </div>
-        </div>
-
-        {/* P&L Breakdown Card */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 print:border-slate-300 print:bg-white print:text-slate-900">
-          <h2 className="text-sm font-bold text-white mb-4 border-b border-slate-800 pb-2 print:text-slate-900 print:border-slate-300">
-            Profit & Loss Statement (Trading Account)
-          </h2>
-
-          <div className="space-y-3 text-xs">
-            <div className="flex justify-between items-center py-2 border-b border-slate-800/60 print:border-slate-200">
-              <span className="text-slate-300 font-medium print:text-slate-700">Gross Sales Revenue:</span>
-              <span className="text-sm font-bold text-white font-mono print:text-slate-900">
-                {summary ? formatCurrency(summary.totalSalesCents) : '...'}
-              </span>
+        <div className="hidden print:block p-6 border-b-2 border-slate-800">
+          <div className="flex justify-between items-start">
+            <div>
+              <h1 className="text-2xl font-black text-slate-900">خالد ارشاد کمیشن ایجنٹس</h1>
+              <div className="text-sm font-bold text-slate-700">Khalid Irshad Commission Agents - Grain Market</div>
+              <div className="text-xs text-slate-500 mt-1">Monthly Transaction Ledger & Summary Statement</div>
             </div>
-
-            <div className="flex justify-between items-center py-2 border-b border-slate-800/60 print:border-slate-200">
-              <span className="text-slate-300 font-medium print:text-slate-700">
-                Less: Cost of Goods Sold (COGS at Weighted Average Acquisition Cost):
-              </span>
-              <span className="text-sm font-bold text-rose-400 font-mono print:text-rose-700">
-                {summary ? `-${formatCurrency(summary.costOfGoodsSoldCents)}` : '...'}
-              </span>
-            </div>
-
-            <div className="flex justify-between items-center py-3 bg-slate-950/60 px-3 rounded-xl border border-slate-800 print:bg-slate-50 print:border-slate-200">
-              <span className="text-slate-200 font-bold text-xs uppercase tracking-wider print:text-slate-800">
-                Gross Trading Profit:
-              </span>
-              <span className="text-base font-bold text-emerald-400 font-mono print:text-emerald-700">
-                {summary ? formatCurrency(summary.grossProfitCents) : '...'}
-              </span>
-            </div>
-
-            <div className="flex justify-between items-center py-2 border-b border-slate-800/60 print:border-slate-200">
-              <span className="text-slate-300 font-medium print:text-slate-700">
-                Less: Operating Shop Expenses (Dukan Expenses):
-              </span>
-              <span className="text-sm font-bold text-rose-400 font-mono print:text-rose-700">
-                {summary ? `-${formatCurrency(summary.operatingExpensesCents)}` : '...'}
-              </span>
-            </div>
-
-            <div className="flex justify-between items-center py-4 bg-sky-950/40 px-4 rounded-xl border border-sky-800/50 print:bg-slate-100 print:border-slate-400">
+            <div className="text-right text-xs text-slate-600">
               <div>
-                <div className="text-sm font-black text-white uppercase tracking-wider print:text-slate-900">
-                  Estimated Net Business Profit
-                </div>
-                <div className="text-[10px] text-slate-400 print:text-slate-600">Net operating earnings for period</div>
+                <strong>Reporting Period:</strong> {startDate} to {endDate}
               </div>
-              <div className="text-xl font-black text-sky-400 font-mono print:text-slate-900">
-                {summary ? formatCurrency(summary.netProfitCents) : '...'}
+              <div>
+                <strong>Generated On:</strong> {new Date().toLocaleString()}
               </div>
             </div>
           </div>
         </div>
 
-        {/* Balance Sheet / Trade Assets & Liabilities */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Current Trading Assets */}
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 print:border-slate-300 print:bg-white print:text-slate-900">
-            <h3 className="text-xs font-bold text-emerald-400 uppercase tracking-wider mb-4">Current Trading Assets</h3>
-            <div className="space-y-3 text-xs">
-              <div className="flex justify-between py-1.5 border-b border-slate-800/60 print:border-slate-200">
-                <span className="text-slate-400 print:text-slate-600">Liquid Cash & Bank Funds:</span>
-                <span className="font-mono font-bold text-white print:text-slate-900">
-                  {summary ? formatCurrency(summary.closingCashCents) : '...'}
-                </span>
-              </div>
-              <div className="flex justify-between py-1.5 border-b border-slate-800/60 print:border-slate-200">
-                <span className="text-slate-400 print:text-slate-600">Trade Receivables (Customers):</span>
-                <span className="font-mono font-bold text-white print:text-slate-900">
-                  {summary ? formatCurrency(summary.totalReceivablesCents) : '...'}
-                </span>
-              </div>
-              <div className="flex justify-between py-1.5 border-b border-slate-800/60 print:border-slate-200">
-                <span className="text-slate-400 print:text-slate-600">Stock Inventory Valuation:</span>
-                <span className="font-mono font-bold text-white print:text-slate-900">
-                  {summary ? formatCurrency(summary.totalStockValuationCents) : '...'}
-                </span>
-              </div>
-              <div className="flex justify-between pt-2 font-bold text-emerald-400">
-                <span>Total Current Assets:</span>
-                <span className="font-mono">
-                  {summary
-                    ? formatCurrency(
-                        summary.closingCashCents +
-                          summary.totalReceivablesCents +
-                          summary.totalStockValuationCents
-                      )
-                    : '...'}
-                </span>
-              </div>
-            </div>
+        {/* Filters & Search above table (Hidden in print) */}
+        <div className="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 print:hidden">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold text-slate-700">Filter Type:</span>
+            <select
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value)}
+              className="px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-emerald-600"
+            >
+              <option value="ALL">All Transactions ({transactions.length})</option>
+              <option value="PURCHASE">Purchases Only</option>
+              <option value="SALE">Sales Only</option>
+              <option value="RECEIPT">Customer Receipts Only</option>
+              <option value="PAYMENT">Supplier Payments Only</option>
+              <option value="EXPENSE">Shop Expenses Only</option>
+            </select>
           </div>
 
-          {/* Current Liabilities */}
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 print:border-slate-300 print:bg-white print:text-slate-900">
-            <h3 className="text-xs font-bold text-rose-400 uppercase tracking-wider mb-4">Current Liabilities</h3>
-            <div className="space-y-3 text-xs">
-              <div className="flex justify-between py-1.5 border-b border-slate-800/60 print:border-slate-200">
-                <span className="text-slate-400 print:text-slate-600">Trade Payables (Suppliers / Vendors):</span>
-                <span className="font-mono font-bold text-rose-400 print:text-rose-700">
-                  {summary ? formatCurrency(summary.totalPayablesCents) : '...'}
-                </span>
-              </div>
-              <div className="flex justify-between pt-2 font-bold text-sky-400">
-                <span>Net Working Capital:</span>
-                <span className="font-mono">
-                  {summary
-                    ? formatCurrency(
-                        summary.closingCashCents +
-                          summary.totalReceivablesCents +
-                          summary.totalStockValuationCents -
-                          summary.totalPayablesCents
-                      )
-                    : '...'}
-                </span>
-              </div>
-            </div>
+          <div className="w-72">
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search voucher, party, or commodity..."
+              className="w-full px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white"
+            />
           </div>
         </div>
 
-        {/* Monthly Performance Table */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 print:border-slate-300 print:bg-white print:text-slate-900">
-          <h3 className="text-sm font-bold text-white mb-4 print:text-slate-900">Annual Monthly Overview</h3>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-800 bg-slate-900/80 text-slate-400 font-medium print:border-slate-300 print:bg-slate-100 print:text-slate-700">
-                  <th className="py-2.5 px-3">Month</th>
-                  <th className="py-2.5 px-3 text-right">Purchases</th>
-                  <th className="py-2.5 px-3 text-right">Sales</th>
-                  <th className="py-2.5 px-3 text-right">Gross Profit</th>
-                  <th className="py-2.5 px-3 text-right">Expenses</th>
-                  <th className="py-2.5 px-3 text-right font-bold text-slate-200 print:text-slate-900">Net Profit</th>
+        {/* Ledger Table */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b-2 border-slate-200 bg-slate-100/90 text-slate-900 font-bold text-xs uppercase tracking-wider print:bg-slate-100 print:text-slate-900">
+                <th className="py-3 px-3">Date</th>
+                <th className="py-3 px-3">Voucher No</th>
+                <th className="py-3 px-3">Account No</th>
+                <th className="py-3 px-3">Party / Account Name</th>
+                <th className="py-3 px-3">Type</th>
+                <th className="py-3 px-3">Description / Commodity Details</th>
+                <th className="py-3 px-3 text-right">Purchase (Rs.)</th>
+                <th className="py-3 px-3 text-right">Sale (Rs.)</th>
+                <th className="py-3 px-3 text-right">Debit (In)</th>
+                <th className="py-3 px-3 text-right">Credit (Out)</th>
+                <th className="py-3 px-3 text-right font-bold text-slate-900">Balance (Rs.)</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 print:divide-slate-200">
+              {filtered.map((t) => (
+                <tr key={`${t.type}-${t.id}`} className="hover:bg-slate-50/70 transition-colors">
+                  <td className="py-2.5 px-3 font-medium text-slate-700 whitespace-nowrap">{t.date}</td>
+                  <td className="py-2.5 px-3 font-mono font-bold text-slate-900 whitespace-nowrap">{t.voucherNo}</td>
+                  <td className="py-2.5 px-3 font-mono text-slate-500 whitespace-nowrap">{t.accountNo}</td>
+                  <td className="py-2.5 px-3 font-bold text-slate-900 whitespace-nowrap">{t.accountName}</td>
+                  <td className="py-2.5 px-3 whitespace-nowrap">{getTypeBadge(t.type)}</td>
+                  <td className="py-2.5 px-3 text-slate-700 max-w-xs truncate" title={t.description}>
+                    {t.description}
+                  </td>
+                  <td className="py-2.5 px-3 text-right font-mono text-slate-800">
+                    {t.purchaseAmountCents > 0 ? formatCurrency(t.purchaseAmountCents) : '-'}
+                  </td>
+                  <td className="py-2.5 px-3 text-right font-mono font-bold text-[#15803D]">
+                    {t.saleAmountCents > 0 ? formatCurrency(t.saleAmountCents) : '-'}
+                  </td>
+                  <td className="py-2.5 px-3 text-right font-mono font-bold text-sky-700">
+                    {t.debitCents > 0 ? `+${formatCurrency(t.debitCents)}` : '-'}
+                  </td>
+                  <td className="py-2.5 px-3 text-right font-mono font-bold text-rose-600">
+                    {t.creditCents > 0 ? `-${formatCurrency(t.creditCents)}` : '-'}
+                  </td>
+                  <td
+                    className={`py-2.5 px-3 text-right font-mono font-bold ${
+                      t.runningBalanceCents >= 0 ? 'text-[#15803D]' : 'text-rose-600'
+                    }`}
+                  >
+                    {formatCurrency(t.runningBalanceCents)}
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/60 print:divide-slate-200">
-                {monthlyData.map((m) => (
-                  <tr key={m.month} className="hover:bg-slate-800/30">
-                    <td className="py-2 px-3 font-mono text-slate-300 print:text-slate-800">{m.month}</td>
-                    <td className="py-2 px-3 text-right font-mono text-slate-400">{formatCurrency(m.purchasesCents)}</td>
-                    <td className="py-2 px-3 text-right font-mono text-slate-200">{formatCurrency(m.salesCents)}</td>
-                    <td className="py-2 px-3 text-right font-mono text-emerald-400">{formatCurrency(m.grossProfitCents)}</td>
-                    <td className="py-2 px-3 text-right font-mono text-rose-400">{formatCurrency(m.expensesCents)}</td>
-                    <td className="py-2 px-3 text-right font-mono font-bold text-white print:text-slate-900">
-                      {formatCurrency(m.netProfitCents)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              ))}
+
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={11} className="py-12 text-center text-slate-500 font-medium">
+                    {loading ? 'Loading monthly report...' : 'No transactions recorded for the selected period.'}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+
+            {/* Total Footer Row */}
+            {filtered.length > 0 && (
+              <tfoot className="border-t-2 border-slate-300 bg-slate-50 font-bold text-slate-900">
+                <tr>
+                  <td colSpan={6} className="py-3 px-3 uppercase tracking-wider text-right text-xs">
+                    TOTAL SUMMARY ({filtered.length} TRANSACTIONS):
+                  </td>
+                  <td className="py-3 px-3 text-right font-mono text-xs text-slate-900">
+                    {formatCurrency(totalPurchases)}
+                  </td>
+                  <td className="py-3 px-3 text-right font-mono text-xs text-[#15803D]">
+                    {formatCurrency(totalSales)}
+                  </td>
+                  <td className="py-3 px-3 text-right font-mono text-xs text-sky-700">
+                    +{formatCurrency(totalDebit)}
+                  </td>
+                  <td className="py-3 px-3 text-right font-mono text-xs text-rose-600">
+                    -{formatCurrency(totalCredit)}
+                  </td>
+                  <td
+                    className={`py-3 px-3 text-right font-mono text-sm font-extrabold ${
+                      netBalance >= 0 ? 'text-[#15803D]' : 'text-rose-600'
+                    }`}
+                  >
+                    {formatCurrency(netBalance)}
+                  </td>
+                </tr>
+              </tfoot>
+            )}
+          </table>
         </div>
       </div>
     </div>

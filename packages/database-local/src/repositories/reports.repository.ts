@@ -181,4 +181,272 @@ export class ReportsRepository {
 
     return results;
   }
+
+  async getTransactionReport(
+    startDate: string,
+    endDate: string
+  ): Promise<
+    Array<{
+      id: string;
+      date: string;
+      voucherNo: string;
+      accountNo: string;
+      accountName: string;
+      type: 'PURCHASE' | 'SALE' | 'RECEIPT' | 'PAYMENT' | 'EXPENSE';
+      description: string;
+      purchaseAmountCents: number;
+      saleAmountCents: number;
+      debitCents: number;
+      creditCents: number;
+      runningBalanceCents: number;
+    }>
+  > {
+    // 1. Purchases with purchased item names, quantities, and rates
+    const purchasesRes = await this.client.execute({
+      sql: `
+        SELECT
+          p.id,
+          p.purchase_date as date,
+          p.doc_number as voucher_no,
+          COALESCE(v.code, '-') as account_no,
+          COALESCE(v.name, 'Supplier') as account_name,
+          'PURCHASE' as type,
+          p.total_amount_cents,
+          p.created_at,
+          COALESCE(
+            (
+              SELECT GROUP_CONCAT(pr.name || ' (' || CAST(ROUND(pi.quantity_grams / 1000.0, 1) AS TEXT) || ' KG @ Rs.' || CAST(ROUND(pi.rate_per_kg_cents / 100.0, 2) AS TEXT) || ')', ', ')
+              FROM purchase_items pi
+              JOIN products pr ON pi.product_id = pr.id
+              WHERE pi.purchase_id = p.id
+            ),
+            p.notes,
+            'Purchase Voucher'
+          ) as description
+        FROM purchases p
+        LEFT JOIN parties v ON p.vendor_id = v.id
+        WHERE p.is_cancelled = 0
+          AND p.purchase_date >= ?
+          AND p.purchase_date <= ?
+      `,
+      args: [startDate, endDate],
+    });
+
+    // 2. Sales with sold item names, quantities, and rates
+    const salesRes = await this.client.execute({
+      sql: `
+        SELECT
+          s.id,
+          s.sale_date as date,
+          s.doc_number as voucher_no,
+          COALESCE(c.code, '-') as account_no,
+          COALESCE(c.name, 'Customer') as account_name,
+          'SALE' as type,
+          s.total_amount_cents,
+          s.created_at,
+          COALESCE(
+            (
+              SELECT GROUP_CONCAT(pr.name || ' (' || CAST(ROUND(si.quantity_grams / 1000.0, 1) AS TEXT) || ' KG @ Rs.' || CAST(ROUND(si.rate_per_kg_cents / 100.0, 2) AS TEXT) || ')', ', ')
+              FROM sale_items si
+              JOIN products pr ON si.product_id = pr.id
+              WHERE si.sale_id = s.id
+            ),
+            s.notes,
+            'Sales Invoice'
+          ) as description
+        FROM sales s
+        LEFT JOIN parties c ON s.customer_id = c.id
+        WHERE s.is_cancelled = 0
+          AND s.sale_date >= ?
+          AND s.sale_date <= ?
+      `,
+      args: [startDate, endDate],
+    });
+
+    // 3. Shop Expenses
+    const expensesRes = await this.client.execute({
+      sql: `
+        SELECT
+          e.id,
+          e.expense_date as date,
+          e.doc_number as voucher_no,
+          'EXP' as account_no,
+          COALESCE(e.category, 'Expense') as account_name,
+          'EXPENSE' as type,
+          e.amount_cents as total_amount_cents,
+          e.created_at,
+          COALESCE(e.description, e.category) as description
+        FROM shop_expenses e
+        WHERE e.is_reversed = 0
+          AND e.expense_date >= ?
+          AND e.expense_date <= ?
+      `,
+      args: [startDate, endDate],
+    });
+
+    // 4. Customer Receipts
+    const receiptsRes = await this.client.execute({
+      sql: `
+        SELECT
+          cr.id,
+          cr.receipt_date as date,
+          cr.doc_number as voucher_no,
+          COALESCE(c.code, '-') as account_no,
+          COALESCE(c.name, 'Customer') as account_name,
+          'RECEIPT' as type,
+          cr.amount_cents as total_amount_cents,
+          cr.created_at,
+          'Receipt (' || cr.payment_method || (CASE WHEN cr.reference_no IS NOT NULL AND cr.reference_no != '' THEN ' Ref: ' || cr.reference_no ELSE '' END) || (CASE WHEN cr.notes IS NOT NULL AND cr.notes != '' THEN ' - ' || cr.notes ELSE '' END) || ')' as description
+        FROM customer_receipts cr
+        LEFT JOIN parties c ON cr.customer_id = c.id
+        WHERE cr.receipt_date >= ?
+          AND cr.receipt_date <= ?
+      `,
+      args: [startDate, endDate],
+    });
+
+    // 5. Vendor Payments
+    const paymentsRes = await this.client.execute({
+      sql: `
+        SELECT
+          vp.id,
+          vp.payment_date as date,
+          vp.doc_number as voucher_no,
+          COALESCE(v.code, '-') as account_no,
+          COALESCE(v.name, 'Supplier') as account_name,
+          'PAYMENT' as type,
+          vp.amount_cents as total_amount_cents,
+          vp.created_at,
+          'Payment (' || vp.payment_method || (CASE WHEN vp.reference_no IS NOT NULL AND vp.reference_no != '' THEN ' Ref: ' || vp.reference_no ELSE '' END) || (CASE WHEN vp.notes IS NOT NULL AND vp.notes != '' THEN ' - ' || vp.notes ELSE '' END) || ')' as description
+        FROM vendor_payments vp
+        LEFT JOIN parties v ON vp.vendor_id = v.id
+        WHERE vp.payment_date >= ?
+          AND vp.payment_date <= ?
+      `,
+      args: [startDate, endDate],
+    });
+
+    // Aggregate all transactions
+    const rawItems: Array<{
+      id: string;
+      date: string;
+      voucherNo: string;
+      accountNo: string;
+      accountName: string;
+      type: 'PURCHASE' | 'SALE' | 'RECEIPT' | 'PAYMENT' | 'EXPENSE';
+      description: string;
+      purchaseAmountCents: number;
+      saleAmountCents: number;
+      debitCents: number;
+      creditCents: number;
+      createdAt: string;
+    }> = [];
+
+    for (const r of purchasesRes.rows) {
+      const amt = Number(r.total_amount_cents);
+      rawItems.push({
+        id: String(r.id),
+        date: String(r.date),
+        voucherNo: String(r.voucher_no),
+        accountNo: String(r.account_no),
+        accountName: String(r.account_name),
+        type: 'PURCHASE',
+        description: String(r.description || 'Purchase Bill'),
+        purchaseAmountCents: amt,
+        saleAmountCents: 0,
+        debitCents: 0,
+        creditCents: amt,
+        createdAt: String(r.created_at),
+      });
+    }
+
+    for (const r of salesRes.rows) {
+      const amt = Number(r.total_amount_cents);
+      rawItems.push({
+        id: String(r.id),
+        date: String(r.date),
+        voucherNo: String(r.voucher_no),
+        accountNo: String(r.account_no),
+        accountName: String(r.account_name),
+        type: 'SALE',
+        description: String(r.description || 'Sales Invoice'),
+        purchaseAmountCents: 0,
+        saleAmountCents: amt,
+        debitCents: amt,
+        creditCents: 0,
+        createdAt: String(r.created_at),
+      });
+    }
+
+    for (const r of expensesRes.rows) {
+      const amt = Number(r.total_amount_cents);
+      rawItems.push({
+        id: String(r.id),
+        date: String(r.date),
+        voucherNo: String(r.voucher_no),
+        accountNo: String(r.account_no),
+        accountName: String(r.account_name),
+        type: 'EXPENSE',
+        description: String(r.description || 'Shop Expense'),
+        purchaseAmountCents: 0,
+        saleAmountCents: 0,
+        debitCents: 0,
+        creditCents: amt,
+        createdAt: String(r.created_at),
+      });
+    }
+
+    for (const r of receiptsRes.rows) {
+      const amt = Number(r.total_amount_cents);
+      rawItems.push({
+        id: String(r.id),
+        date: String(r.date),
+        voucherNo: String(r.voucher_no),
+        accountNo: String(r.account_no),
+        accountName: String(r.account_name),
+        type: 'RECEIPT',
+        description: String(r.description || 'Customer Receipt'),
+        purchaseAmountCents: 0,
+        saleAmountCents: 0,
+        debitCents: amt,
+        creditCents: 0,
+        createdAt: String(r.created_at),
+      });
+    }
+
+    for (const r of paymentsRes.rows) {
+      const amt = Number(r.total_amount_cents);
+      rawItems.push({
+        id: String(r.id),
+        date: String(r.date),
+        voucherNo: String(r.voucher_no),
+        accountNo: String(r.account_no),
+        accountName: String(r.account_name),
+        type: 'PAYMENT',
+        description: String(r.description || 'Supplier Payment'),
+        purchaseAmountCents: 0,
+        saleAmountCents: 0,
+        debitCents: 0,
+        creditCents: amt,
+        createdAt: String(r.created_at),
+      });
+    }
+
+    // Sort chronologically
+    rawItems.sort((a, b) => {
+      const dateCmp = a.date.localeCompare(b.date);
+      if (dateCmp !== 0) return dateCmp;
+      return a.createdAt.localeCompare(b.createdAt);
+    });
+
+    // Compute running balance
+    let runningBalance = 0;
+    return rawItems.map((item) => {
+      runningBalance += item.debitCents - item.creditCents;
+      return {
+        ...item,
+        runningBalanceCents: runningBalance,
+      };
+    });
+  }
 }
