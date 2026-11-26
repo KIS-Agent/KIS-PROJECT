@@ -2,12 +2,10 @@ import React, { useState, useEffect } from 'react';
 import {
   Boxes,
   Plus,
-  Search,
   AlertTriangle,
   SlidersHorizontal,
   History,
   X,
-  CheckCircle2,
   PackagePlus,
 } from 'lucide-react';
 import {
@@ -17,9 +15,13 @@ import {
   formatKg,
   kgToGrams,
   decimalToCents,
-  gramsToKg,
-  centsToDecimal,
 } from '@inventory/shared';
+import { PageHeader } from '../components/ui/PageHeader';
+import { TableToolbar } from '../components/ui/TableToolbar';
+import { DataTable, ColumnDef } from '../components/ui/DataTable';
+import { StatusBadge } from '../components/ui/StatusBadge';
+import { SegmentedControl } from '../components/ui/SegmentedControl';
+import { MiddleTruncate } from '../components/ui/MiddleTruncate';
 import { formatErrorMessage } from '../utils/errors';
 
 export const Inventory: React.FC = () => {
@@ -152,218 +154,279 @@ export const Inventory: React.FC = () => {
     return s.productName.toLowerCase().includes(term) || (s.sku && s.sku.toLowerCase().includes(term));
   });
 
+  // Column definitions for Stock Balances DataTable
+  const stockColumns: ColumnDef<ProductStockSummary>[] = [
+    {
+      id: 'productName',
+      header: 'Product Name',
+      minWidth: '160px',
+      cell: (row) => (
+        <span className="font-bold text-slate-900 leading-normal">{row.productName}</span>
+      ),
+    },
+    {
+      id: 'sku',
+      header: 'Category / SKU',
+      minWidth: '110px',
+      cell: (row) => (
+        <span className="font-mono text-slate-500">{row.sku || '-'}</span>
+      ),
+    },
+    {
+      id: 'openingKg',
+      header: 'Opening (KG)',
+      align: 'right',
+      isNumeric: true,
+      minWidth: '100px',
+      cell: (row) => (
+        <span className="text-slate-500">{formatKg(row.openingQuantityGrams)}</span>
+      ),
+    },
+    {
+      id: 'purchasedKg',
+      header: 'Purchased (KG)',
+      align: 'right',
+      isNumeric: true,
+      minWidth: '110px',
+      cell: (row) => (
+        <span className="font-bold text-[#15803D]">
+          +{formatKg(row.purchasedQuantityGrams)}
+        </span>
+      ),
+    },
+    {
+      id: 'soldKg',
+      header: 'Sold (KG)',
+      align: 'right',
+      isNumeric: true,
+      minWidth: '100px',
+      cell: (row) => (
+        <span className="text-rose-600 font-medium">
+          -{formatKg(Math.abs(row.soldQuantityGrams))}
+        </span>
+      ),
+    },
+    {
+      id: 'currentStock',
+      header: 'Current Stock',
+      align: 'right',
+      isNumeric: true,
+      minWidth: '110px',
+      cell: (row) => (
+        <span className="font-bold text-sky-700">
+          {formatKg(row.currentStockGrams)}
+        </span>
+      ),
+    },
+    {
+      id: 'avgCost',
+      header: 'Avg Cost / KG',
+      align: 'right',
+      isNumeric: true,
+      minWidth: '100px',
+      cell: (row) => (
+        <span className="text-slate-700">
+          {formatCurrency(row.averageAcquisitionCostCents)}
+        </span>
+      ),
+    },
+    {
+      id: 'valuation',
+      header: 'Valuation',
+      align: 'right',
+      isNumeric: true,
+      minWidth: '110px',
+      cell: (row) => (
+        <span className="font-bold text-slate-900">
+          {formatCurrency(row.estimatedValuationCents)}
+        </span>
+      ),
+    },
+    {
+      id: 'status',
+      header: 'Status',
+      align: 'center',
+      minWidth: '90px',
+      cell: (row) => (
+        <StatusBadge status={row.isLowStock ? 'LOW_STOCK' : 'NORMAL'} />
+      ),
+    },
+  ];
+
+  // Column definitions for Movement Audit Ledger DataTable
+  const movementColumns: ColumnDef<StockMovement>[] = [
+    {
+      id: 'createdAt',
+      header: 'Timestamp',
+      minWidth: '130px',
+      cell: (row) => (
+        <span className="font-mono text-slate-500 text-[11px]">
+          {row.createdAt.slice(0, 16).replace('T', ' ')}
+        </span>
+      ),
+    },
+    {
+      id: 'movementType',
+      header: 'Movement Type',
+      minWidth: '120px',
+      cell: (row) => (
+        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+          {row.movementType}
+        </span>
+      ),
+    },
+    {
+      id: 'referenceDocNo',
+      header: 'Ref Document',
+      minWidth: '120px',
+      cell: (row) => (
+        <span className="font-mono font-bold text-slate-900">
+          {row.referenceDocNo || '-'}
+        </span>
+      ),
+    },
+    {
+      id: 'quantityGrams',
+      header: 'Quantity (KG)',
+      align: 'right',
+      isNumeric: true,
+      minWidth: '110px',
+      cell: (row) => (
+        <span
+          className={`font-mono font-bold ${
+            row.quantityGrams > 0 ? 'text-[#15803D]' : 'text-rose-600'
+          }`}
+        >
+          {row.quantityGrams > 0 ? `+${formatKg(row.quantityGrams)}` : formatKg(row.quantityGrams)}
+        </span>
+      ),
+    },
+    {
+      id: 'unitCostCents',
+      header: 'Unit Rate',
+      align: 'right',
+      isNumeric: true,
+      minWidth: '100px',
+      cell: (row) => (
+        <span className="font-mono text-slate-700">
+          {row.unitCostCents > 0 ? formatCurrency(row.unitCostCents) : '-'}
+        </span>
+      ),
+    },
+    {
+      id: 'notes',
+      header: 'Notes & Reason',
+      cell: (row) => (
+        <MiddleTruncate
+          text={row.notes}
+          maxLength={36}
+          startChars={18}
+          endChars={14}
+          className="text-slate-600"
+        />
+      ),
+    },
+  ];
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white border border-slate-200/80 shadow-sm p-5 rounded-2xl">
-        <div>
-          <h1 className="text-xl font-extrabold text-slate-900 tracking-wide">Inventory & Stock Tracking</h1>
-          <p className="text-xs text-slate-500 mt-0.5">Calculated stock in KG, weighted average cost, and audit ledger</p>
-        </div>
-
-        <div className="flex gap-2.5">
-          <button
-            onClick={() => {
-              resetAdjForm();
-              setShowAdjustmentModal(true);
-            }}
-            className="flex items-center gap-2 px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 shadow-sm rounded-xl text-xs font-semibold transition-colors"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>Stock Adjustment</span>
-          </button>
-          <button
-            onClick={() => {
-              resetProductForm();
-              setShowProductModal(true);
-            }}
-            className="flex items-center gap-2 px-4 py-2.5 bg-[#15803D] hover:bg-[#166534] text-white rounded-xl text-xs font-semibold shadow-sm transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add New Product</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Tabs */}
-      <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-        <div className="flex gap-2">
-          <button
-            onClick={() => setActiveTab('STOCK')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
-              activeTab === 'STOCK'
-                ? 'bg-sky-600 text-white shadow-md shadow-sky-950'
-                : 'text-slate-400 hover:text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            <Boxes className="w-4 h-4" />
-            <span>Stock Balances</span>
-          </button>
-          <button
-            onClick={() => setActiveTab('MOVEMENTS')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
-              activeTab === 'MOVEMENTS'
-                ? 'bg-sky-600 text-white shadow-md shadow-sky-950'
-                : 'text-slate-400 hover:text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            <History className="w-4 h-4" />
-            <span>Movement Audit Ledger</span>
-          </button>
-        </div>
-
-        {activeTab === 'STOCK' && (
-          <div className="relative w-72">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search product..."
-              className="w-full pl-9 pr-3 py-1.5 bg-white border border-slate-200/80 shadow-sm rounded-lg text-xs text-slate-900 placeholder-slate-500 focus:outline-none"
-            />
+    <div className="space-y-5">
+      {/* Page Header */}
+      <PageHeader
+        title="Inventory & Stock Tracking"
+        urduTitle="(انوینٹری و اسٹاک کا ریکارڈ)"
+        description="Calculated stock in KG, weighted average acquisition cost basis, and movement audit ledger"
+        action={
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => {
+                resetAdjForm();
+                setShowAdjustmentModal(true);
+              }}
+              className="flex items-center gap-2 px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 shadow-xs rounded-xl text-xs font-semibold transition-colors"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Stock Adjustment</span>
+            </button>
+            <button
+              onClick={() => {
+                resetProductForm();
+                setShowProductModal(true);
+              }}
+              className="flex items-center gap-2 px-4 py-2 bg-[#15803D] hover:bg-[#166534] text-white rounded-xl text-xs font-semibold shadow-xs transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add New Product</span>
+            </button>
           </div>
-        )}
+        }
+      />
+
+      {/* Standardized Tabs */}
+      <div className="flex items-center justify-between">
+        <SegmentedControl<'STOCK' | 'MOVEMENTS'>
+          value={activeTab}
+          onChange={setActiveTab}
+          options={[
+            { id: 'STOCK', label: 'Stock Balances', icon: <Boxes className="w-4 h-4" /> },
+            { id: 'MOVEMENTS', label: 'Movement Audit Ledger', icon: <History className="w-4 h-4" /> },
+          ]}
+        />
       </div>
 
       {/* Tab Content: Stock Balances */}
       {activeTab === 'STOCK' && (
-        <div className="bg-white border border-slate-200/80 shadow-sm rounded-2xl overflow-hidden shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b-2 border-slate-200 bg-slate-100/90 text-slate-900 font-bold text-xs uppercase tracking-wider">
-                  <th className="py-3 px-4">Product Name</th>
-                  <th className="py-3 px-4">Category / SKU</th>
-                  <th className="py-3 px-4 text-right">Opening (KG)</th>
-                  <th className="py-3 px-4 text-right">Purchased (KG)</th>
-                  <th className="py-3 px-4 text-right">Sold (KG)</th>
-                  <th className="py-3 px-4 text-right font-bold text-slate-800">Current Stock</th>
-                  <th className="py-3 px-4 text-right">Avg Cost / KG</th>
-                  <th className="py-3 px-4 text-right font-bold text-slate-800">Valuation</th>
-                  <th className="py-3 px-4 text-center">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredStock.map((s) => (
-                  <tr key={s.productId} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="py-3 px-4 font-bold text-slate-900">{s.productName}</td>
-                    <td className="py-3 px-4 font-mono text-slate-400">{s.sku || '-'}</td>
-                    <td className="py-3 px-4 text-right font-mono text-slate-400">{formatKg(s.openingQuantityGrams)}</td>
-                    <td className="py-3 px-4 text-right font-mono font-bold text-[#15803D]">+{formatKg(s.purchasedQuantityGrams)}</td>
-                    <td className="py-3 px-4 text-right font-mono text-rose-400">-{formatKg(s.soldQuantityGrams)}</td>
-                    <td className="py-3 px-4 text-right font-mono font-bold text-sky-400">
-                      {formatKg(s.currentStockGrams)}
-                    </td>
-                    <td className="py-3 px-4 text-right font-mono text-slate-700">
-                      {formatCurrency(s.averageAcquisitionCostCents)}
-                    </td>
-                    <td className="py-3 px-4 text-right font-mono font-bold text-slate-900">
-                      {formatCurrency(s.estimatedValuationCents)}
-                    </td>
-                    <td className="py-3 px-4 text-center">
-                      {s.isLowStock ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 border border-amber-800/40">
-                          <AlertTriangle className="w-3 h-3" />
-                          Low Stock
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-[#EDF9EE] text-[#15803D] border border-[#BDE5BF] border border-emerald-800/40">
-                          Normal
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-                {filteredStock.length === 0 && (
-                  <tr>
-                    <td colSpan={9} className="py-12 text-center text-slate-500">
-                      {loading ? (
-                        'Loading stock...'
-                      ) : (
-                        <div className="flex flex-col items-center justify-center gap-3">
-                          <PackagePlus className="w-10 h-10 text-slate-600" />
-                          <div className="text-sm font-medium text-slate-700">No products registered yet</div>
-                          <p className="text-xs text-slate-500 max-w-sm">
-                            Add your commodities, raw goods, or packaged items (e.g. Rice, Wheat, Sugar, Spices) to track stock and costs.
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              resetProductForm();
-                              setShowProductModal(true);
-                            }}
-                            className="mt-1 flex items-center gap-2 px-4 py-2 bg-[#15803D] hover:bg-[#166534] text-white rounded-xl text-xs font-semibold shadow-sm transition-colors"
-                          >
-                            <Plus className="w-4 h-4" />
-                            <span>Add Your First Product</span>
-                          </button>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+        <div className="space-y-4">
+          <TableToolbar
+            search={search}
+            onSearchChange={setSearch}
+            searchPlaceholder="Search commodity or SKU..."
+            totalCount={stockSummaries.length}
+            filteredCount={filteredStock.length}
+          />
+
+          <DataTable<ProductStockSummary>
+            data={filteredStock}
+            columns={stockColumns}
+            getRowId={(row) => row.productId}
+            loading={loading}
+            emptyMessage="No products registered yet"
+            emptySubMessage="Add your commodities, raw goods, or packaged items (e.g. Rice, Wheat, Sugar, Spices) to track stock and costs."
+            emptyIcon={<PackagePlus className="w-10 h-10 text-slate-400 mb-1" />}
+            emptyAction={
+              <button
+                type="button"
+                onClick={() => {
+                  resetProductForm();
+                  setShowProductModal(true);
+                }}
+                className="flex items-center gap-2 px-4 py-2 bg-[#15803D] hover:bg-[#166534] text-white rounded-xl text-xs font-semibold shadow-xs transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add Your First Product</span>
+              </button>
+            }
+          />
         </div>
       )}
 
       {/* Tab Content: Movement Audit Ledger */}
       {activeTab === 'MOVEMENTS' && (
-        <div className="bg-white border border-slate-200/80 shadow-sm rounded-2xl overflow-hidden shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b-2 border-slate-200 bg-slate-100/90 text-slate-900 font-bold text-xs uppercase tracking-wider">
-                  <th className="py-3 px-4">Timestamp</th>
-                  <th className="py-3 px-4">Movement Type</th>
-                  <th className="py-3 px-4">Ref Document</th>
-                  <th className="py-3 px-4 text-right">Quantity (KG)</th>
-                  <th className="py-3 px-4 text-right">Unit Rate</th>
-                  <th className="py-3 px-4">Notes</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {movements.map((m) => (
-                  <tr key={m.id} className="hover:bg-slate-50/70">
-                    <td className="py-3 px-4 text-slate-400">{m.createdAt.slice(0, 16).replace('T', ' ')}</td>
-                    <td className="py-3 px-4">
-                      <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                        {m.movementType}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 font-mono text-slate-700">{m.referenceDocNo || '-'}</td>
-                    <td
-                      className={`py-3 px-4 text-right font-mono font-bold ${
-                        m.quantityGrams > 0 ? 'text-emerald-400' : 'text-rose-400'
-                      }`}
-                    >
-                      {m.quantityGrams > 0 ? `+${formatKg(m.quantityGrams)}` : formatKg(m.quantityGrams)}
-                    </td>
-                    <td className="py-3 px-4 text-right font-mono text-slate-700">
-                      {m.unitCostCents > 0 ? formatCurrency(m.unitCostCents) : '-'}
-                    </td>
-                    <td className="py-3 px-4 text-slate-400">{m.notes || '-'}</td>
-                  </tr>
-                ))}
-                {movements.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="py-12 text-center text-slate-500">
-                      No stock movement audit records yet.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+        <div className="space-y-4">
+          <DataTable<StockMovement>
+            data={movements}
+            columns={movementColumns}
+            getRowId={(row) => row.id}
+            loading={loading}
+            emptyMessage="No stock movement audit records yet"
+            emptySubMessage="Stock movements will automatically log here as purchases, sales, and manual adjustments occur."
+          />
         </div>
       )}
 
       {/* Add Product Modal */}
       {showProductModal && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="w-full max-w-md bg-white border border-slate-200/80 shadow-sm rounded-2xl shadow-2xl p-6">
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="w-full max-w-md bg-white border border-slate-200/80 rounded-2xl shadow-xl p-6">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
               <h2 className="text-base font-extrabold text-slate-900">Add New Product</h2>
               <button
@@ -400,31 +463,20 @@ export const Inventory: React.FC = () => {
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Basmati Rice Super Kernel"
+                  placeholder="e.g. Basmati Rice (Super Karnal)"
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-700 mb-1 font-medium">Product Category / SKU</label>
-                  <input
-                    type="text"
-                    value={sku}
-                    onChange={(e) => setSku(e.target.value)}
-                    placeholder="e.g. Grains, Spices, Oil, Pulses"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-700 mb-1 font-medium">Unit of Measure</label>
-                  <input
-                    type="text"
-                    disabled
-                    value="KG (Kilogram)"
-                    className="w-full px-3 py-2 bg-slate-100 border border-slate-300 rounded-lg text-slate-600"
-                  />
-                </div>
+              <div>
+                <label className="block text-slate-700 mb-1 font-medium">Category / SKU (Optional)</label>
+                <input
+                  type="text"
+                  value={sku}
+                  onChange={(e) => setSku(e.target.value)}
+                  placeholder="e.g. GRAIN-RICE-01"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white font-mono"
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -433,37 +485,34 @@ export const Inventory: React.FC = () => {
                   <input
                     type="number"
                     step="0.001"
-                    min="0"
                     value={openingKg}
                     onChange={(e) => setOpeningKg(e.target.value)}
                     placeholder="0.000"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white text-right"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white"
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-700 mb-1 font-medium">Opening Valuation (Rs.)</label>
+                  <label className="block text-slate-700 mb-1 font-medium">Opening Value (PKR)</label>
                   <input
                     type="number"
                     step="0.01"
-                    min="0"
                     value={openingVal}
                     onChange={(e) => setOpeningVal(e.target.value)}
                     placeholder="0.00"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white text-right"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-slate-700 mb-1 font-medium">Low Stock Warning Threshold (KG)</label>
+                <label className="block text-slate-700 mb-1 font-medium">Reorder Warning Threshold (KG)</label>
                 <input
                   type="number"
                   step="0.001"
-                  min="0"
                   value={reorderKg}
                   onChange={(e) => setReorderKg(e.target.value)}
-                  placeholder="e.g. 100.000"
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white text-right"
+                  placeholder="e.g. 500"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white"
                 />
               </div>
 
@@ -471,14 +520,14 @@ export const Inventory: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowProductModal(false)}
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-medium border border-slate-200"
+                  className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-medium transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-4 py-2 bg-[#15803D] hover:bg-[#166534] text-white rounded-lg font-semibold"
+                  className="px-4 py-2 bg-[#15803D] hover:bg-[#166534] text-white rounded-lg font-semibold shadow-xs transition-colors"
                 >
                   {submitting ? 'Creating...' : 'Create Product'}
                 </button>
@@ -490,10 +539,10 @@ export const Inventory: React.FC = () => {
 
       {/* Stock Adjustment Modal */}
       {showAdjustmentModal && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="w-full max-w-md bg-white border border-slate-200/80 shadow-sm rounded-2xl shadow-2xl p-6">
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="w-full max-w-md bg-white border border-slate-200/80 rounded-2xl shadow-xl p-6">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
-              <h2 className="text-base font-extrabold text-slate-900">Manual Stock Adjustment</h2>
+              <h2 className="text-base font-extrabold text-slate-900">Record Stock Adjustment</h2>
               <button
                 type="button"
                 onClick={() => setShowAdjustmentModal(false)}
@@ -518,7 +567,7 @@ export const Inventory: React.FC = () => {
                   onChange={(e) => setAdjProductId(e.target.value)}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white"
                 >
-                  <option value="">-- Choose Product --</option>
+                  <option value="">-- Choose Commodity --</option>
                   {stockSummaries.map((p) => (
                     <option key={p.productId} value={p.productId}>
                       {p.productName} (Current: {formatKg(p.currentStockGrams)})
@@ -527,41 +576,40 @@ export const Inventory: React.FC = () => {
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-700 mb-1 font-medium">Adjustment Type *</label>
-                  <select
-                    value={adjType}
-                    onChange={(e) => setAdjType(e.target.value as any)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white"
-                  >
-                    <option value="INCREASE">Increase (+)</option>
-                    <option value="DECREASE">Decrease (-)</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-slate-700 mb-1 font-medium">Quantity (KG) *</label>
-                  <input
-                    type="number"
-                    step="0.001"
-                    min="0.001"
-                    required
-                    value={adjQtyKg}
-                    onChange={(e) => setAdjQtyKg(e.target.value)}
-                    placeholder="0.000"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white text-right"
-                  />
-                </div>
+              <div>
+                <label className="block text-slate-700 mb-1.5 font-medium">Adjustment Type *</label>
+                <SegmentedControl<'INCREASE' | 'DECREASE'>
+                  fullWidth
+                  value={adjType}
+                  onChange={setAdjType}
+                  options={[
+                    { id: 'INCREASE', label: '+ Increase Stock' },
+                    { id: 'DECREASE', label: '- Decrease Stock' },
+                  ]}
+                />
               </div>
 
               <div>
-                <label className="block text-slate-700 mb-1 font-medium">Reason *</label>
+                <label className="block text-slate-700 mb-1 font-medium">Quantity (KG) *</label>
                 <input
-                  type="text"
+                  type="number"
+                  step="0.001"
                   required
+                  value={adjQtyKg}
+                  onChange={(e) => setAdjQtyKg(e.target.value)}
+                  placeholder="e.g. 25.500"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-700 mb-1 font-medium">Reason / Note *</label>
+                <textarea
+                  required
+                  rows={2}
                   value={adjReason}
                   onChange={(e) => setAdjReason(e.target.value)}
-                  placeholder="e.g. Physical inventory count discrepancy"
+                  placeholder="e.g. Weight loss due to moisture, physical audit count correction..."
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white"
                 />
               </div>
@@ -570,16 +618,16 @@ export const Inventory: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowAdjustmentModal(false)}
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-medium border border-slate-200"
+                  className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-medium transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-4 py-2 bg-[#15803D] hover:bg-[#166534] text-white rounded-lg font-semibold"
+                  className="px-4 py-2 bg-[#15803D] hover:bg-[#166534] text-white rounded-lg font-semibold shadow-xs transition-colors"
                 >
-                  {submitting ? 'Applying...' : 'Apply Adjustment'}
+                  {submitting ? 'Recording...' : 'Record Adjustment'}
                 </button>
               </div>
             </form>

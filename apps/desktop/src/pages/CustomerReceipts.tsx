@@ -21,6 +21,10 @@ import {
 } from '@inventory/shared';
 import { useAuth } from '../context/AuthContext';
 import { formatErrorMessage } from '../utils/errors';
+import { DataTable, ColumnDef } from '../components/ui/DataTable';
+import { PageHeader } from '../components/ui/PageHeader';
+import { TableToolbar } from '../components/ui/TableToolbar';
+import { StatusBadge } from '../components/ui/StatusBadge';
 
 export const CustomerReceipts: React.FC = () => {
   const { isAdmin } = useAuth();
@@ -236,37 +240,130 @@ export const CustomerReceipts: React.FC = () => {
     );
   });
 
-  return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white border border-slate-200/80 shadow-sm p-5 rounded-2xl">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl font-extrabold text-slate-900 tracking-wide">
-              Customer Collections (Receipts)
-            </h1>
-            <span dir="rtl" className="font-urdu text-sm font-bold text-[#15803D]">
-              (وصولی رسیدات)
-            </span>
-          </div>
-          <p className="text-xs text-slate-500 mt-0.5">Payment collection vouchers and multi-invoice settlement</p>
-        </div>
+  const receiptColumns: ColumnDef<CustomerReceipt>[] = [
+    {
+      id: 'receiptNo',
+      header: 'Receipt No',
+      cell: (rc) => (
+        <span className="font-mono font-bold text-slate-900 whitespace-nowrap">
+          {rc.docNumber}
+        </span>
+      ),
+      minWidth: '130px',
+    },
+    {
+      id: 'date',
+      header: 'Date',
+      cell: (rc) => (
+        <span className="font-mono text-slate-600 whitespace-nowrap">
+          {rc.receiptDate}
+        </span>
+      ),
+      minWidth: '95px',
+    },
+    {
+      id: 'customer',
+      header: 'Customer (گاہک)',
+      cell: (rc) => (
+        <span className="font-bold text-slate-900">
+          {rc.customerName || 'Customer'}
+        </span>
+      ),
+      minWidth: '150px',
+    },
+    {
+      id: 'method',
+      header: 'Method',
+      cell: (rc) => (
+        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+          {rc.paymentMethod}
+        </span>
+      ),
+      minWidth: '110px',
+    },
+    {
+      id: 'ref',
+      header: 'Reference No',
+      cell: (rc) => (
+        <span className="font-mono text-slate-600">
+          {rc.referenceNo || '-'}
+        </span>
+      ),
+      minWidth: '110px',
+    },
+    {
+      id: 'amount',
+      header: 'Amount Received (Rs.)',
+      cell: (rc) => (
+        <span className="font-bold text-[#15803D]">
+          {formatCurrency(rc.amountCents)}
+        </span>
+      ),
+      isNumeric: true,
+      minWidth: '135px',
+    },
+    {
+      id: 'sync',
+      header: 'Sync',
+      cell: (rc) => <StatusBadge status={rc.syncStatus} />,
+      align: 'center',
+      minWidth: '95px',
+    },
+    ...(isAdmin
+      ? [
+          {
+            id: 'actions',
+            header: 'Actions',
+            cell: (rc: CustomerReceipt) => (
+              <div className="flex items-center justify-end gap-1.5">
+                <button
+                  onClick={() => handleOpenEdit(rc)}
+                  className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
+                  title="Edit Receipt Details"
+                >
+                  <Edit2 className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={() => setDeletingReceipt(rc)}
+                  className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                  title="Delete Receipt"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ),
+            align: 'right' as const,
+            minWidth: '90px',
+            stickyRight: true,
+          },
+        ]
+      : []),
+  ];
 
-        <button
-          onClick={() => {
-            resetForm();
-            setShowModal(true);
-          }}
-          className="flex items-center gap-2 px-4 py-2.5 bg-[#15803D] hover:bg-[#166534] text-white rounded-xl text-xs font-semibold shadow-sm transition-colors"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Record Customer Receipt</span>
-        </button>
-      </div>
+  return (
+    <div className="space-y-4 sm:space-y-5">
+      {/* Page Header */}
+      <PageHeader
+        title="Customer Collections (Receipts)"
+        urduSubtitle="(وصولی رسیدات)"
+        description="Payment collection vouchers and multi-invoice settlement against receivables"
+        actions={
+          <button
+            onClick={() => {
+              resetForm();
+              setShowModal(true);
+            }}
+            className="flex items-center gap-2 px-4 py-2 bg-[#15803D] hover:bg-[#166534] text-white rounded-xl text-xs font-semibold shadow-xs transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Record Customer Receipt</span>
+          </button>
+        }
+      />
 
       {/* Notifications */}
       {successMsg && (
-        <div className="p-4 bg-emerald-50 border border-emerald-300 rounded-xl flex items-center justify-between text-xs text-emerald-800 shadow-sm">
+        <div className="p-3.5 bg-emerald-50 border border-emerald-300 rounded-xl flex items-center justify-between text-xs text-emerald-800 shadow-xs">
           <div className="flex items-center gap-2 font-medium">
             <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0" />
             <span>{successMsg}</span>
@@ -278,7 +375,7 @@ export const CustomerReceipts: React.FC = () => {
       )}
 
       {error && (
-        <div className="p-4 bg-rose-50 border border-rose-300 rounded-xl flex items-center justify-between text-xs text-rose-800 shadow-sm">
+        <div className="p-3.5 bg-rose-50 border border-rose-300 rounded-xl flex items-center justify-between text-xs text-rose-800 shadow-xs">
           <div className="flex items-center gap-2 font-medium">
             <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
             <span>{error}</span>
@@ -289,93 +386,36 @@ export const CustomerReceipts: React.FC = () => {
         </div>
       )}
 
-      {/* Search */}
-      <div className="bg-white border border-slate-200/80 shadow-sm p-4 rounded-xl flex items-center justify-between gap-4">
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search receipt by voucher number or customer..."
-            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-600 focus:bg-white"
-          />
-        </div>
-      </div>
+      {/* Table Toolbar */}
+      <TableToolbar
+        search={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search receipt by voucher number, customer name, or bank reference..."
+      />
 
-      {/* Receipts Table */}
-      <div className="bg-white border border-slate-200/80 shadow-sm rounded-2xl overflow-hidden shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b-2 border-slate-200 bg-slate-100/90 text-slate-900 font-bold text-xs uppercase tracking-wider">
-                <th className="py-3 px-4">Receipt No</th>
-                <th className="py-3 px-4">Date</th>
-                <th className="py-3 px-4">Customer</th>
-                <th className="py-3 px-4">Method</th>
-                <th className="py-3 px-4">Reference No</th>
-                <th className="py-3 px-4 text-right">Amount Received</th>
-                <th className="py-3 px-4 text-center">Sync</th>
-                {isAdmin && <th className="py-3 px-4 text-right">Actions</th>}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {filtered.map((rc) => (
-                <tr key={rc.id} className="hover:bg-slate-50/70 transition-colors">
-                  <td className="py-3 px-4 font-mono font-bold text-slate-900">{rc.docNumber}</td>
-                  <td className="py-3 px-4 text-slate-700">{rc.receiptDate}</td>
-                  <td className="py-3 px-4 font-bold text-slate-900">{rc.customerName || 'Customer'}</td>
-                  <td className="py-3 px-4">
-                    <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-                      {rc.paymentMethod}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 text-slate-700 font-mono font-medium">{rc.referenceNo || '-'}</td>
-                  <td className="py-3 px-4 text-right font-bold text-[#15803D]">{formatCurrency(rc.amountCents)}</td>
-                  <td className="py-3 px-4 text-center">
-                    <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
-                        rc.syncStatus === 'SYNCED'
-                          ? 'bg-[#EDF9EE] text-[#15803D] border border-[#BDE5BF]'
-                          : 'bg-amber-50 text-amber-700 border border-amber-200'
-                      }`}
-                    >
-                      {rc.syncStatus}
-                    </span>
-                  </td>
-                  {isAdmin && (
-                    <td className="py-3 px-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          onClick={() => handleOpenEdit(rc)}
-                          className="p-1.5 text-slate-500 hover:text-[#15803D] hover:bg-slate-100 rounded-lg transition-colors border border-transparent hover:border-slate-200"
-                          title="Edit Receipt Details"
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          onClick={() => setDeletingReceipt(rc)}
-                          className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors border border-transparent hover:border-rose-200"
-                          title="Delete Receipt"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  )}
-                </tr>
-              ))}
-              {filtered.length === 0 && (
-                <tr>
-                  <td colSpan={isAdmin ? 8 : 7} className="py-12 text-center text-slate-500">
-                    {loading ? 'Loading receipts...' : 'No receipts recorded.'}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      {/* Unified DataTable */}
+      <DataTable
+        data={filtered}
+        columns={receiptColumns}
+        getRowId={(rc) => rc.id}
+        loading={loading}
+        emptyMessage="No customer receipts found"
+        emptySubMessage={
+          search
+            ? 'No receipts matched your search query. Try clearing the search filter.'
+            : 'Click "Record Customer Receipt" above to collect payments from buyers.'
+        }
+        emptyAction={
+          search ? (
+            <button
+              onClick={() => setSearch('')}
+              className="px-3 py-1.5 text-xs text-[#15803D] font-semibold hover:underline"
+            >
+              Clear Search Filter
+            </button>
+          ) : undefined
+        }
+      />
 
       {/* Record Receipt Modal */}
       {showModal && (

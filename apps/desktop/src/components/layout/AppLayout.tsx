@@ -26,6 +26,7 @@ export const AppLayout: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const currentPath = location.pathname;
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
   // Track accordion/dropdown expanded state
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
@@ -110,21 +111,26 @@ export const AppLayout: React.FC = () => {
       <aside className="w-[260px] bg-[#EBF5E8] border-r-4 border-[#166534] flex flex-col justify-between select-none shrink-0 shadow-lg z-20">
         <div className="flex flex-col min-h-0 overflow-hidden">
           {/* Logo Brand Header */}
-          <div className="p-3 border-b border-emerald-900/10 bg-[#E2EFE0]/70 flex items-center gap-3">
+          <div className="px-3 py-3.5 border-b border-emerald-900/10 bg-[#E2EFE0]/70 flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-white p-1 shadow-sm border border-emerald-600/30 flex items-center justify-center shrink-0 overflow-hidden ring-2 ring-emerald-500/20">
               <img src="/logo.jpg" alt="Corn Logo" className="w-full h-full object-contain" />
             </div>
-            <div className="min-w-0 flex-1 overflow-hidden">
+            <div className="min-w-0 flex-1">
               <div
                 dir="rtl"
-                className="font-urdu text-[16px] font-bold text-[#14532D] leading-snug whitespace-nowrap truncate"
+                lang="ur"
+                className="font-urdu text-[15px] font-bold text-[#14532D] leading-[1.85] py-0.5 whitespace-nowrap"
               >
                 خالد ارشاد کمیشن ایجنٹس
               </div>
-              <div className="text-[10px] font-bold text-[#15803D] whitespace-nowrap tracking-tight truncate">
+              <div className="text-[10px] font-bold text-[#15803D] whitespace-nowrap tracking-tight leading-snug">
                 Khalid Irshad Commission Agents
               </div>
-              <div dir="rtl" className="text-[9px] font-medium text-[#166534] font-urdu leading-tight">
+              <div
+                dir="rtl"
+                lang="ur"
+                className="text-[10px] font-medium text-[#166534] font-urdu leading-[1.75] pt-0.5"
+              >
                 غلہ منڈی و کمیشن شاپ
               </div>
             </div>
@@ -524,13 +530,20 @@ export const AppLayout: React.FC = () => {
                 </div>
               </div>
             </div>
-            <button
-              onClick={handleLogout}
-              title="Sign Out"
-              className="p-1.5 text-slate-500 hover:text-rose-600 rounded-lg hover:bg-slate-200/60 transition-colors"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
+            <div className="relative group">
+              <button
+                type="button"
+                onClick={() => setShowLogoutConfirm(true)}
+                aria-label="Sign Out"
+                title="Sign Out"
+                className="p-2 text-slate-500 hover:text-rose-600 rounded-lg hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-all"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+              <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute right-0 bottom-full mb-2 px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-semibold whitespace-nowrap shadow-md z-50">
+                Sign Out (لاگ آؤٹ)
+              </div>
+            </div>
           </div>
         </div>
       </aside>
@@ -574,6 +587,48 @@ export const AppLayout: React.FC = () => {
           <Outlet />
         </main>
       </div>
+
+      {/* Sign Out Confirmation Modal */}
+      {showLogoutConfirm && (
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="w-full max-w-sm bg-white border border-slate-200/90 rounded-2xl shadow-xl p-6 text-xs">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-10 h-10 rounded-full bg-rose-50 border border-rose-200 flex items-center justify-center shrink-0 text-rose-600">
+                <LogOut className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900">Sign Out</h3>
+                <p className="text-[11px] text-slate-500">End your current terminal session</p>
+              </div>
+            </div>
+
+            <p className="text-slate-700 leading-relaxed mb-5">
+              Are you sure you want to sign out of{' '}
+              <strong className="text-slate-900">{user?.fullName}</strong> ({user?.role})?
+            </p>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setShowLogoutConfirm(false)}
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  setShowLogoutConfirm(false);
+                  await handleLogout();
+                }}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-semibold shadow-xs transition-colors"
+              >
+                Sign Out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

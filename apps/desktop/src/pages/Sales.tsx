@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Plus,
   Search,
@@ -21,8 +22,13 @@ import {
   decimalToCents,
 } from '@inventory/shared';
 import { formatErrorMessage } from '../utils/errors';
+import { DataTable, ColumnDef } from '../components/ui/DataTable';
+import { PageHeader } from '../components/ui/PageHeader';
+import { TableToolbar } from '../components/ui/TableToolbar';
+import { StatusBadge } from '../components/ui/StatusBadge';
 
 export const Sales: React.FC = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [sales, setSales] = useState<Sale[]>([]);
   const [customers, setCustomers] = useState<Party[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -180,6 +186,21 @@ export const Sales: React.FC = () => {
     loadAll();
   }, []);
 
+  useEffect(() => {
+    if (searchParams.get('action') === 'new') {
+      resetForm();
+      setShowNewModal(true);
+    }
+  }, [searchParams]);
+
+  const handleCloseNewModal = () => {
+    setShowNewModal(false);
+    if (searchParams.get('action') === 'new') {
+      searchParams.delete('action');
+      setSearchParams(searchParams, { replace: true });
+    }
+  };
+
   const handleAddItem = () => {
     setItems([...items, { productId: '', quantityKg: '', ratePerKg: '' }]);
   };
@@ -256,7 +277,7 @@ export const Sales: React.FC = () => {
       };
 
       const created = await window.electronAPI.createSale(payload);
-      setShowNewModal(false);
+      handleCloseNewModal();
       resetForm();
       await loadAll();
       setSelectedSale(created);
@@ -293,97 +314,177 @@ export const Sales: React.FC = () => {
     );
   });
 
+  const saleColumns: ColumnDef<Sale>[] = [
+    {
+      id: 'invoice',
+      header: 'Invoice No',
+      cell: (s) => (
+        <span className="font-mono font-bold text-slate-900 whitespace-nowrap">
+          {s.docNumber}
+        </span>
+      ),
+      minWidth: '125px',
+    },
+    {
+      id: 'date',
+      header: 'Date',
+      cell: (s) => (
+        <span className="font-mono text-slate-600 whitespace-nowrap">
+          {s.saleDate}
+        </span>
+      ),
+      minWidth: '95px',
+    },
+    {
+      id: 'customer',
+      header: 'Customer (گاہک)',
+      cell: (s) => (
+        <span className="font-bold text-slate-900">
+          {s.customerName || 'Customer'}
+        </span>
+      ),
+      minWidth: '140px',
+    },
+    {
+      id: 'subtotal',
+      header: 'Subtotal (Rs.)',
+      cell: (s) => (
+        <span className="text-slate-700">
+          {formatCurrency(s.subtotalCents)}
+        </span>
+      ),
+      isNumeric: true,
+      minWidth: '110px',
+    },
+    {
+      id: 'expenses',
+      header: 'Trade Exp. (Rs.)',
+      cell: (s) => (
+        <span className="text-slate-500">
+          {formatCurrency(s.totalExpenseCents)}
+        </span>
+      ),
+      isNumeric: true,
+      minWidth: '110px',
+    },
+    {
+      id: 'grandTotal',
+      header: 'Grand Total (Rs.)',
+      cell: (s) => (
+        <span className="font-bold text-[#15803D]">
+          {formatCurrency(s.totalAmountCents)}
+        </span>
+      ),
+      isNumeric: true,
+      minWidth: '120px',
+    },
+    {
+      id: 'received',
+      header: 'Received (Rs.)',
+      cell: (s) => (
+        <span className="font-semibold text-slate-800">
+          {formatCurrency(s.receivedAmountCents)}
+        </span>
+      ),
+      isNumeric: true,
+      minWidth: '110px',
+    },
+    {
+      id: 'remaining',
+      header: 'Remaining (Rs.)',
+      cell: (s) => (
+        <span className="font-bold text-rose-600">
+          {formatCurrency(s.remainingAmountCents)}
+        </span>
+      ),
+      isNumeric: true,
+      minWidth: '115px',
+    },
+    {
+      id: 'status',
+      header: 'Payment Status',
+      cell: (s) => <StatusBadge status={s.paymentStatus} />,
+      align: 'center',
+      minWidth: '110px',
+    },
+    {
+      id: 'sync',
+      header: 'Sync',
+      cell: (s) => <StatusBadge status={s.syncStatus} />,
+      align: 'center',
+      minWidth: '95px',
+    },
+    {
+      id: 'actions',
+      header: 'Actions',
+      cell: (s) => (
+        <div className="flex items-center justify-end gap-1">
+          <button
+            onClick={() => handleViewInvoice(s)}
+            className="p-1.5 text-slate-400 hover:text-[#15803D] hover:bg-emerald-50 rounded-lg transition-colors"
+            title="Print / View Invoice"
+          >
+            <Printer className="w-4 h-4" />
+          </button>
+        </div>
+      ),
+      align: 'right',
+      minWidth: '80px',
+      stickyRight: true,
+    },
+  ];
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white border border-slate-200/80 shadow-sm p-5 rounded-2xl">
-        <div>
-          <h1 className="text-xl font-extrabold text-slate-900 tracking-wide">Selling (Sales) Management</h1>
-          <p className="text-xs text-slate-500 mt-0.5">Sales invoices, outbound stock in KG, and customer receivables</p>
-        </div>
+    <div className="space-y-4 sm:space-y-5">
+      {/* Page Header */}
+      <PageHeader
+        title="Selling (Sales) Management"
+        urduSubtitle="(فروخت و گاہک بل)"
+        description="Sales invoices, outbound stock in KG, and customer receivables"
+        actions={
+          <button
+            onClick={() => {
+              resetForm();
+              setShowNewModal(true);
+            }}
+            className="flex items-center gap-2 px-4 py-2 bg-[#15803D] hover:bg-[#166534] text-white rounded-xl text-xs font-semibold shadow-xs transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            <span>New Sale Invoice</span>
+          </button>
+        }
+      />
 
-        <button
-          onClick={() => {
-            resetForm();
-            setShowNewModal(true);
-          }}
-          className="flex items-center gap-2 px-4 py-2.5 bg-[#15803D] hover:bg-[#166534] text-white rounded-xl text-xs font-semibold shadow-sm transition-colors"
-        >
-          <Plus className="w-4 h-4" />
-          <span>New Sale Invoice</span>
-        </button>
-      </div>
+      {/* Table Toolbar */}
+      <TableToolbar
+        search={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search sale by invoice number or customer name..."
+      />
 
-      {/* Search */}
-      <div className="bg-white border border-slate-200/80 shadow-sm p-4 rounded-xl flex items-center justify-between gap-4">
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search sale by invoice number or customer name..."
-            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-600 focus:bg-white"
-          />
-        </div>
-      </div>
-
-      {/* Sales Table */}
-      <div className="bg-white border border-slate-200/80 shadow-sm rounded-2xl overflow-hidden shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b-2 border-slate-200 bg-slate-100/90 text-slate-900 font-bold text-xs uppercase tracking-wider">
-                <th className="py-3 px-4">Invoice No</th>
-                <th className="py-3 px-4">Date</th>
-                <th className="py-3 px-4">Customer</th>
-                <th className="py-3 px-4 text-right">Subtotal</th>
-                <th className="py-3 px-4 text-right">Expenses</th>
-                <th className="py-3 px-4 text-right">Grand Total</th>
-                <th className="py-3 px-4 text-right">Received</th>
-                <th className="py-3 px-4 text-right">Remaining</th>
-                <th className="py-3 px-4 text-center">Status</th>
-                <th className="py-3 px-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {filtered.map((s) => (
-                <tr key={s.id} className="hover:bg-slate-50/70 transition-colors">
-                  <td className="py-3 px-4 font-mono font-bold text-slate-900">{s.docNumber}</td>
-                  <td className="py-3 px-4 text-slate-700">{s.saleDate}</td>
-                  <td className="py-3 px-4 font-bold text-slate-900">{s.customerName || 'Customer'}</td>
-                  <td className="py-3 px-4 text-right text-slate-700">{formatCurrency(s.subtotalCents)}</td>
-                  <td className="py-3 px-4 text-right text-slate-400">{formatCurrency(s.totalExpenseCents)}</td>
-                  <td className="py-3 px-4 text-right font-bold text-[#15803D]">{formatCurrency(s.totalAmountCents)}</td>
-                  <td className="py-3 px-4 text-right text-slate-700">{formatCurrency(s.receivedAmountCents)}</td>
-                  <td className="py-3 px-4 text-right font-bold text-rose-600">{formatCurrency(s.remainingAmountCents)}</td>
-                  <td className="py-3 px-4 text-center">
-                    <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-                      {s.paymentStatus}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 text-right">
-                    <button
-                      onClick={() => handleViewInvoice(s)}
-                      className="p-1.5 text-slate-500 hover:text-[#15803D] rounded-lg hover:bg-slate-100 transition-colors"
-                      title="Print / View Invoice"
-                    >
-                      <Printer className="w-4 h-4" />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {filtered.length === 0 && (
-                <tr>
-                  <td colSpan={10} className="py-12 text-center text-slate-500">
-                    {loading ? 'Loading sales...' : 'No sales recorded.'}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      {/* Shared DataTable */}
+      <DataTable
+        data={filtered}
+        columns={saleColumns}
+        getRowId={(s) => s.id}
+        loading={loading}
+        emptyMessage="No sales found"
+        emptySubMessage={
+          search
+            ? 'No records matched your search query. Try clearing the search filter.'
+            : 'No sales invoices have been recorded yet. Click "New Sale Invoice" above.'
+        }
+        emptyAction={
+          search ? (
+            <button
+              onClick={() => setSearch('')}
+              className="px-3 py-1.5 text-xs text-[#15803D] font-semibold hover:underline"
+            >
+              Clear Search Filter
+            </button>
+          ) : undefined
+        }
+      />
 
       {/* New Sale Modal */}
       {showNewModal && (
@@ -401,7 +502,7 @@ export const Sales: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={() => setShowNewModal(false)}
+                onClick={handleCloseNewModal}
                 className="text-slate-400 hover:text-slate-600"
               >
                 <X className="w-5 h-5" />

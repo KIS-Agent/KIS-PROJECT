@@ -18,6 +18,10 @@ import {
   centsToDecimal,
 } from '@inventory/shared';
 import { formatErrorMessage } from '../utils/errors';
+import { DataTable, ColumnDef } from '../components/ui/DataTable';
+import { PageHeader } from '../components/ui/PageHeader';
+import { TableToolbar } from '../components/ui/TableToolbar';
+import { StatusBadge } from '../components/ui/StatusBadge';
 
 export const VendorPayments: React.FC = () => {
   const [payments, setPayments] = useState<VendorPayment[]>([]);
@@ -164,93 +168,128 @@ export const VendorPayments: React.FC = () => {
     );
   });
 
+  const paymentColumns: ColumnDef<VendorPayment>[] = [
+    {
+      id: 'voucher',
+      header: 'Payment Voucher',
+      cell: (pm) => (
+        <span className="font-mono font-bold text-slate-900 whitespace-nowrap">
+          {pm.docNumber}
+        </span>
+      ),
+      minWidth: '130px',
+    },
+    {
+      id: 'date',
+      header: 'Date',
+      cell: (pm) => (
+        <span className="font-mono text-slate-600 whitespace-nowrap">
+          {pm.paymentDate}
+        </span>
+      ),
+      minWidth: '95px',
+    },
+    {
+      id: 'vendor',
+      header: 'Vendor / Supplier (بیوپاری)',
+      cell: (pm) => (
+        <span className="font-bold text-slate-900">
+          {pm.vendorName || 'Vendor'}
+        </span>
+      ),
+      minWidth: '150px',
+    },
+    {
+      id: 'method',
+      header: 'Payment Method',
+      cell: (pm) => (
+        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+          {pm.paymentMethod}
+        </span>
+      ),
+      minWidth: '120px',
+    },
+    {
+      id: 'ref',
+      header: 'Reference No',
+      cell: (pm) => (
+        <span className="font-mono text-slate-600">
+          {pm.referenceNo || '-'}
+        </span>
+      ),
+      minWidth: '110px',
+    },
+    {
+      id: 'amount',
+      header: 'Amount Paid (Rs.)',
+      cell: (pm) => (
+        <span className="font-bold text-[#15803D]">
+          {formatCurrency(pm.amountCents)}
+        </span>
+      ),
+      isNumeric: true,
+      minWidth: '125px',
+    },
+    {
+      id: 'sync',
+      header: 'Sync',
+      cell: (pm) => <StatusBadge status={pm.syncStatus} />,
+      align: 'center',
+      minWidth: '95px',
+    },
+  ];
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white border border-slate-200/80 shadow-sm p-5 rounded-2xl">
-        <div>
-          <h1 className="text-xl font-extrabold text-slate-900 tracking-wide">Vendor Payments</h1>
-          <p className="text-xs text-slate-500 mt-0.5">Disbursements, vouchers, and multi-purchase allocation</p>
-        </div>
+    <div className="space-y-4 sm:space-y-5">
+      {/* Page Header */}
+      <PageHeader
+        title="Supplier Payments"
+        urduSubtitle="(بیوپاری ادائیگی و واؤچر)"
+        description="Payment vouchers, disbursements to suppliers, and multi-purchase settlement"
+        actions={
+          <button
+            onClick={() => {
+              resetForm();
+              setShowModal(true);
+            }}
+            className="flex items-center gap-2 px-4 py-2 bg-[#15803D] hover:bg-[#166534] text-white rounded-xl text-xs font-semibold shadow-xs transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Record Supplier Payment</span>
+          </button>
+        }
+      />
 
-        <button
-          onClick={() => {
-            resetForm();
-            setShowModal(true);
-          }}
-          className="flex items-center gap-2 px-4 py-2.5 bg-[#15803D] hover:bg-[#166534] text-white rounded-xl text-xs font-semibold shadow-sm transition-colors"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Record Vendor Payment</span>
-        </button>
-      </div>
+      {/* Table Toolbar */}
+      <TableToolbar
+        search={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search payment by voucher no, supplier name, or bank reference..."
+      />
 
-      {/* Search */}
-      <div className="bg-white border border-slate-200/80 shadow-sm p-4 rounded-xl flex items-center justify-between gap-4">
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search payment by voucher no, vendor, or reference..."
-            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-600 focus:bg-white"
-          />
-        </div>
-      </div>
-
-      {/* Payments Table */}
-      <div className="bg-white border border-slate-200/80 shadow-sm rounded-2xl overflow-hidden shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b-2 border-slate-200 bg-slate-100/90 text-slate-900 font-bold text-xs uppercase tracking-wider">
-                <th className="py-3 px-4">Payment No</th>
-                <th className="py-3 px-4">Date</th>
-                <th className="py-3 px-4">Vendor</th>
-                <th className="py-3 px-4">Method</th>
-                <th className="py-3 px-4">Reference No</th>
-                <th className="py-3 px-4 text-right">Amount</th>
-                <th className="py-3 px-4 text-center">Sync</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {filtered.map((pm) => (
-                <tr key={pm.id} className="hover:bg-slate-50/70 transition-colors">
-                  <td className="py-3 px-4 font-mono font-bold text-slate-900">{pm.docNumber}</td>
-                  <td className="py-3 px-4 text-slate-700">{pm.paymentDate}</td>
-                  <td className="py-3 px-4 font-bold text-slate-900">{pm.vendorName || 'Vendor'}</td>
-                  <td className="py-3 px-4">
-                    <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-                      {pm.paymentMethod}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 text-slate-700 font-mono font-medium">{pm.referenceNo || '-'}</td>
-                  <td className="py-3 px-4 text-right font-bold text-[#15803D]">{formatCurrency(pm.amountCents)}</td>
-                  <td className="py-3 px-4 text-center">
-                    <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
-                        pm.syncStatus === 'SYNCED'
-                          ? 'bg-[#EDF9EE] text-[#15803D] border border-[#BDE5BF]'
-                          : 'bg-amber-50 text-amber-700 border border-amber-200'
-                      }`}
-                    >
-                      {pm.syncStatus}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-              {filtered.length === 0 && (
-                <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-500">
-                    {loading ? 'Loading payments...' : 'No payments recorded.'}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      {/* Unified DataTable */}
+      <DataTable
+        data={filtered}
+        columns={paymentColumns}
+        getRowId={(pm) => pm.id}
+        loading={loading}
+        emptyMessage="No supplier payments recorded"
+        emptySubMessage={
+          search
+            ? 'No records matched your search query. Try clearing the search filter.'
+            : 'Click "Record Supplier Payment" above to disburse funds against invoices.'
+        }
+        emptyAction={
+          search ? (
+            <button
+              onClick={() => setSearch('')}
+              className="px-3 py-1.5 text-xs text-[#15803D] font-semibold hover:underline"
+            >
+              Clear Search Filter
+            </button>
+          ) : undefined
+        }
+      />
 
       {/* Record Payment Modal */}
       {showModal && (

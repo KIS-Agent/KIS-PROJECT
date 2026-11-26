@@ -97,7 +97,7 @@ async function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
-      zoomFactor: 1.02,
+      zoomFactor: 1.0,
     },
   });
 
@@ -110,7 +110,45 @@ async function createWindow() {
 
   mainWindow.show();
   mainWindow.maximize();
-  mainWindow.webContents.setZoomFactor(1.02);
+  mainWindow.webContents.setZoomFactor(1.0);
+  mainWindow.webContents.setVisualZoomLevelLimits(1, 3);
+
+  mainWindow.webContents.on('did-finish-load', () => {
+    mainWindow?.webContents.setVisualZoomLevelLimits(1, 3);
+  });
+
+  // Enable reliable Ctrl + "+" / "=" (without requiring Shift), Ctrl + "-", Ctrl + "0" zoom
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || (!input.control && !input.meta)) return;
+
+    const isZoomIn =
+      input.key === '+' ||
+      input.key === '=' ||
+      input.code === 'Equal' ||
+      input.code === 'NumpadAdd';
+    const isZoomOut =
+      input.key === '-' ||
+      input.key === '_' ||
+      input.code === 'Minus' ||
+      input.code === 'NumpadSubtract';
+    const isZoomReset =
+      input.key === '0' ||
+      input.code === 'Digit0' ||
+      input.code === 'Numpad0';
+
+    if (isZoomIn) {
+      event.preventDefault();
+      const next = Math.min(5, mainWindow!.webContents.getZoomLevel() + 0.5);
+      mainWindow!.webContents.setZoomLevel(next);
+    } else if (isZoomOut) {
+      event.preventDefault();
+      const next = Math.max(-5, mainWindow!.webContents.getZoomLevel() - 0.5);
+      mainWindow!.webContents.setZoomLevel(next);
+    } else if (isZoomReset) {
+      event.preventDefault();
+      mainWindow!.webContents.setZoomLevel(0);
+    }
+  });
 
   mainWindow.on('closed', () => {
     mainWindow = null;
