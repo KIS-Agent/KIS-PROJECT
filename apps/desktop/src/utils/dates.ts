@@ -38,3 +38,60 @@ export function getDateRangeForPreset(preset: DatePeriodPreset): { startDate: st
 
   return { startDate: todayStr, endDate: todayStr };
 }
+
+export const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+export const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export function getMonthYearRanges(month: number | 'ALL', year: number): {
+  startDate: string;
+  endDate: string;
+  prevStart: string;
+  prevEnd: string;
+  compareLabel: string;
+} {
+  if (month === 'ALL') {
+    const prevYear = year - 1;
+    return {
+      startDate: `${year}-01-01`,
+      endDate: `${year}-12-31`,
+      prevStart: `${prevYear}-01-01`,
+      prevEnd: `${prevYear}-12-31`,
+      compareLabel: `vs ${prevYear}`,
+    };
+  }
+  const firstDay = new Date(year, month, 1);
+  const lastDay = new Date(year, month + 1, 0);
+  const prevFirst = new Date(year, month - 1, 1);
+  const prevLast = new Date(year, month, 0);
+  return {
+    startDate: toLocalDateString(firstDay),
+    endDate: toLocalDateString(lastDay),
+    prevStart: toLocalDateString(prevFirst),
+    prevEnd: toLocalDateString(prevLast),
+    compareLabel: `vs ${SHORT_MONTHS[prevFirst.getMonth()]} ${prevFirst.getFullYear()}`,
+  };
+}
+
+export function calcPercentChange(current: number, previous: number): { pct: number; direction: 'up' | 'down' | 'flat' } {
+  if (current === previous) return { pct: 0, direction: 'flat' };
+  if (previous === 0) return { pct: 100, direction: current > 0 ? 'up' : 'down' };
+  const pct = ((current - previous) / Math.abs(previous)) * 100;
+  return {
+    pct: Math.abs(pct),
+    direction: pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat',
+  };
+}

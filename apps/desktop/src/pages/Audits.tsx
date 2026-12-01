@@ -165,11 +165,11 @@ export const Audits: React.FC = () => {
       )}
 
       {/* Row-Based Audit Table Card */}
-      <main className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
+      <main className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="overflow-x-auto w-full">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-slate-100/90 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-600 divide-x divide-slate-200 whitespace-nowrap">
+              <tr className="bg-slate-900 border-b border-slate-800 text-[11px] font-bold uppercase tracking-wider text-white divide-x divide-slate-700/70 whitespace-nowrap">
                 <th scope="col" className="py-3 px-3.5 w-44">User / Role</th>
                 <th scope="col" className="py-3 px-3.5 w-28 text-center">Action</th>
                 <th scope="col" className="py-3 px-3.5 w-40">Voucher / Doc #</th>

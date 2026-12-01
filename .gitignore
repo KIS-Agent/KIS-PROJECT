@@ -3,6 +3,7 @@ dist/
 dist-electron/
 build/
 release/
+build-release/
 *.local
 .env
 .env.*.local

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog } from 'electron';
+import { app, BrowserWindow, dialog, session } from 'electron';
 import { fork, ChildProcess } from 'child_process';
 import path from 'path';
 import fs from 'fs';
@@ -20,6 +20,7 @@ import {
 } from '@inventory/database-local';
 import { DesktopSyncWorker } from './sync-worker.js';
 import { BackupManager } from './backup-manager.js';
+import { DeviceConfigStore } from './device-config.js';
 import { registerIpcHandlers, AppRepositories } from './ipc-handlers.js';
 
 // Resolve __dirname safely across both CommonJS and ESM bundling
@@ -80,7 +81,23 @@ async function createWindow() {
     : path.join(currentDir, 'preload.cjs');
   console.log(`[main] Loading preload script from: ${preloadPath}`);
 
-  const iconPath = path.join(currentDir, '../public/logo.jpg');
+  const iconPath = fs.existsSync(path.join(currentDir, '../build/icon.ico'))
+    ? path.join(currentDir, '../build/icon.ico')
+    : path.join(currentDir, '../public/logo.jpg');
+
+  // Enforce Content Security Policy in production
+  if (!isDev) {
+    session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+      callback({
+        responseHeaders: {
+          ...details.responseHeaders,
+          'Content-Security-Policy': [
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'self'; frame-ancestors 'none';",
+          ],
+        },
+      });
+    });
+  }
 
   // ── 1. Create BrowserWindow FIRST so preload always loads ──────────────
   mainWindow = new BrowserWindow({
@@ -96,9 +113,20 @@ async function createWindow() {
       preload: preloadPath,
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
       zoomFactor: 1.0,
     },
+  });
+
+  // Prevent unauthorized navigation or popup windows
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
+    const allowedDev = isDev && process.env['VITE_DEV_SERVER_URL'] && targetUrl.startsWith(process.env['VITE_DEV_SERVER_URL']);
+    if (!allowedDev && !targetUrl.startsWith('file://')) {
+      event.preventDefault();
+    }
   });
 
   // ── 2. Load the renderer (preload attaches window.electronAPI) ─────────
@@ -181,17 +209,33 @@ async function createWindow() {
       audit: new AuditRepository(client),
     };
 
-    const deviceCode = process.env.DEVICE_CODE || 'PC01';
-    const apiUrl = process.env.VITE_API_URL || 'http://localhost:5000';
+    const defaultApiUrl = isDev
+      ? (process.env.VITE_API_URL || 'http://localhost:5000')
+      : (process.env.VITE_PRODUCTION_API_URL || '');
 
-    // Ensure the central sync server is running and accessible
-    await ensureApiServerRunning(apiUrl);
+    const deviceConfig = new DeviceConfigStore(
+      userDataDir,
+      defaultApiUrl,
+      process.env.DEVICE_CODE
+    );
+    const deviceCode = deviceConfig.getDeviceCode();
+    const apiUrl = deviceConfig.getApiUrl();
 
-    syncWorker = new DesktopSyncWorker(repos.sync, apiUrl, deviceCode);
+    // Only auto-start local API server during local development
+    if (isDev && apiUrl.startsWith('http://localhost')) {
+      await ensureApiServerRunning(apiUrl);
+    }
+
+    syncWorker = new DesktopSyncWorker(
+      repos.sync,
+      apiUrl,
+      deviceCode,
+      deviceConfig.getToken()
+    );
     const backupManager = new BackupManager(dbUrl, client, userDataDir);
 
-    registerIpcHandlers(repos, syncWorker, backupManager, deviceCode, mainWindow!);
-    console.log('[main] IPC handlers registered. Application ready.');
+    registerIpcHandlers(repos, syncWorker, backupManager, deviceConfig, mainWindow!);
+    console.log(`[main] IPC handlers registered for device ${deviceCode}. Application ready.`);
 
     syncWorker.start(10000);
 

@@ -30,17 +30,38 @@ export async function buildApp(dbInstance?: ServerDbInstance) {
     logger: process.env.NODE_ENV !== 'test',
   });
 
+  const corsOrigins = process.env.CORS_ORIGIN
+    ? process.env.CORS_ORIGIN.split(',').map((o) => o.trim()).filter(Boolean)
+    : null;
+
   await app.register(cors, {
-    origin: '*',
+    origin: corsOrigins && corsOrigins.length > 0 ? corsOrigins : true,
+    credentials: true,
   });
 
+  const jwtSecret = process.env.JWT_SECRET;
+  if (process.env.NODE_ENV === 'production' && (!jwtSecret || jwtSecret.length < 32)) {
+    throw new Error('JWT_SECRET must be set to at least 32 characters in production');
+  }
+
   await app.register(jwt, {
-    secret: process.env.JWT_SECRET || 'super-secret-enterprise-jwt-key-change-in-prod',
+    secret: jwtSecret || 'dev-only-jwt-secret-change-in-production-32chars',
+    sign: { expiresIn: '30d' },
   });
 
   await app.register(rateLimit, {
-    max: 500,
+    max: Number(process.env.RATE_LIMIT_MAX || 500),
     timeWindow: '1 minute',
+  });
+
+  app.setErrorHandler((err: any, _req, reply) => {
+    app.log.error(err);
+    const statusCode = err?.statusCode && err.statusCode >= 400 && err.statusCode < 600 ? err.statusCode : 500;
+    const message =
+      statusCode >= 500 && process.env.NODE_ENV === 'production'
+        ? 'Internal server error'
+        : err?.message || 'Request failed';
+    reply.status(statusCode).send({ error: message });
   });
 
   const db = dbInstance || (await createServerDatabase());
@@ -64,9 +85,14 @@ export async function buildApp(dbInstance?: ServerDbInstance) {
     };
   });
 
-  // Health check
-  app.get('/health', async () => {
-    return { status: 'healthy', timestamp: new Date().toISOString() };
+  // Health check (verifies PostgreSQL connectivity)
+  app.get('/health', async (_req, reply) => {
+    try {
+      await db.pool.query('SELECT 1');
+      return { status: 'healthy', database: 'connected', timestamp: new Date().toISOString() };
+    } catch {
+      return reply.status(503).send({ status: 'unhealthy', database: 'disconnected', timestamp: new Date().toISOString() });
+    }
   });
 
   // Register API routes

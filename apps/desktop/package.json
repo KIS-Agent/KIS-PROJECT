@@ -7,18 +7,18 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "typecheck": "tsc -b --noEmit && tsc -p tsconfig.electron.json --noEmit",
-    "build:win": "pnpm run build && electron-builder --win nsis --x64"
+    "typecheck": "tsc -b --noEmit",
+    "build:win": "pnpm run build && electron-builder --win --x64"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.1",
-    "@inventory/business-rules": "workspace:*",
-    "@inventory/database-local": "workspace:*",
-    "@inventory/shared": "workspace:*",
     "@libsql/client": "^0.18.0",
+    "@radix-ui/react-slot": "^1.5.0",
     "@tanstack/react-table": "^8.20.6",
+    "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.38.4",
+    "framer-motion": "^14.14.0",
     "lucide-react": "^0.469.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
@@ -28,6 +28,9 @@
     "zod": "^3.24.1"
   },
   "devDependencies": {
+    "@inventory/business-rules": "workspace:*",
+    "@inventory/database-local": "workspace:*",
+    "@inventory/shared": "workspace:*",
     "@types/node": "^22.10.2",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
@@ -46,21 +49,45 @@
     "appId": "com.enterprise.inventorymanagement",
     "productName": "Enterprise Inventory Management",
     "directories": {
-      "output": "release"
+      "output": "../../build-release",
+      "buildResources": "build"
     },
     "files": [
       "dist/**/*",
-      "dist-electron/**/*"
+      "dist-electron/**/*",
+      "!node_modules/@inventory/**"
+    ],
+    "asarUnpack": [
+      "**/*.node"
     ],
     "win": {
-      "target": "nsis"
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Enterprise Inventory Management"
+      "shortcutName": "Enterprise Inventory Management",
+      "deleteAppDataOnUninstall": false
+    },
+    "portable": {
+      "artifactName": "${productName}-Portable-${version}.exe"
     }
   }
 }

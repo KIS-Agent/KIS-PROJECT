@@ -1,154 +1,171 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Wallet,
   TrendingUp,
-  ShoppingCart,
   Users,
-  AlertTriangle,
   ArrowUpRight,
   ArrowDownLeft,
-  Boxes,
   Plus,
-  CheckCircle2,
 } from 'lucide-react';
 import { formatCurrency, Purchase, Sale } from '@inventory/shared';
-import { DataTable, ColumnDef } from '../components/ui/DataTable';
-import { StatusBadge } from '../components/ui/StatusBadge';
+import { motion } from 'framer-motion';
+import { PeakChart } from '../components/ui/peak-chart';
+
+type PeriodKey = 'Weekly' | 'Monthly' | 'Yearly';
+
+function buildSeriesFromRecords<T>(
+  records: T[],
+  getDate: (r: T) => string,
+  getCents: (r: T) => number,
+  period: PeriodKey
+): { data: number[]; labels: string[]; totalK: number; count: number } {
+  const now = new Date();
+
+  if (period === 'Weekly') {
+    const days: string[] = [];
+    const labels: string[] = [];
+    const map = new Map<string, number>();
+
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now);
+      d.setDate(now.getDate() - i);
+      const iso = d.toISOString().slice(0, 10);
+      days.push(iso);
+      labels.push(d.toLocaleDateString('en-US', { weekday: 'short' }));
+      map.set(iso, 0);
+    }
+
+    let count = 0;
+    for (const r of records) {
+      const iso = (getDate(r) || '').slice(0, 10);
+      if (map.has(iso)) {
+        map.set(iso, (map.get(iso) || 0) + getCents(r));
+        count++;
+      }
+    }
+
+    const data = days.map((iso) => Number(((map.get(iso) || 0) / 100000).toFixed(2)));
+    const totalCents = days.reduce((acc, iso) => acc + (map.get(iso) || 0), 0);
+    return { data, labels, totalK: Number((totalCents / 100000).toFixed(1)), count };
+  }
+
+  if (period === 'Yearly') {
+    const year = now.getFullYear();
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const totals = new Array(12).fill(0);
+    let count = 0;
+
+    for (const r of records) {
+      const iso = (getDate(r) || '').slice(0, 10);
+      const y = Number(iso.slice(0, 4));
+      const m = Number(iso.slice(5, 7)) - 1;
+      if (y === year && m >= 0 && m < 12) {
+        totals[m] += getCents(r);
+        count++;
+      }
+    }
+
+    const data = totals.map((c) => Number((c / 100000).toFixed(2)));
+    const totalCents = totals.reduce((a, b) => a + b, 0);
+    return { data, labels: months, totalK: Number((totalCents / 100000).toFixed(1)), count };
+  }
+
+  // Monthly: last 30 days
+  const days: string[] = [];
+  const labels: string[] = [];
+  const map = new Map<string, number>();
+
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date(now);
+    d.setDate(now.getDate() - i);
+    const iso = d.toISOString().slice(0, 10);
+    days.push(iso);
+    labels.push(d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
+    map.set(iso, 0);
+  }
+
+  let count = 0;
+  for (const r of records) {
+    const iso = (getDate(r) || '').slice(0, 10);
+    if (map.has(iso)) {
+      map.set(iso, (map.get(iso) || 0) + getCents(r));
+      count++;
+    }
+  }
+
+  const data = days.map((iso) => Number(((map.get(iso) || 0) / 100000).toFixed(2)));
+  const totalCents = days.reduce((acc, iso) => acc + (map.get(iso) || 0), 0);
+  return { data, labels, totalK: Number((totalCents / 100000).toFixed(1)), count };
+}
 
 export const Dashboard: React.FC = () => {
   const [financial, setFinancial] = useState<any>(null);
-  const [recentPurchases, setRecentPurchases] = useState<Purchase[]>([]);
-  const [recentSales, setRecentSales] = useState<Sale[]>([]);
-  const [lowStockCount, setLowStockCount] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [purchases, setPurchases] = useState<Purchase[]>([]);
+  const [sales, setSales] = useState<Sale[]>([]);
+  const [purchasePeriod, setPurchasePeriod] = useState<PeriodKey>('Monthly');
+  const [salePeriod, setSalePeriod] = useState<PeriodKey>('Monthly');
+
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [chartWidth, setChartWidth] = useState<number>(820);
 
   useEffect(() => {
     async function loadData() {
       if (!window.electronAPI) return;
       try {
         const today = new Date().toISOString().slice(0, 10);
-        const [fin, purchs, sls, stockSummaries] = await Promise.all([
+        const [fin, purchs, sls] = await Promise.all([
           window.electronAPI.getFinancialSummary(today, today),
           window.electronAPI.listPurchases(),
           window.electronAPI.listSales(),
-          window.electronAPI.listAllStockSummaries(),
         ]);
 
         setFinancial(fin);
-        setRecentPurchases(purchs.slice(0, 5));
-        setRecentSales(sls.slice(0, 5));
-        setLowStockCount(stockSummaries.filter((s: any) => s.isLowStock).length);
+        setPurchases(purchs || []);
+        setSales(sls || []);
       } catch (err) {
         console.error('Failed to load dashboard data:', err);
-      } finally {
-        setLoading(false);
       }
     }
     loadData();
   }, []);
 
-  const purchaseColumns: ColumnDef<Purchase>[] = [
-    {
-      id: 'voucher',
-      header: 'Voucher',
-      cell: (p) => (
-        <span className="font-mono font-bold text-slate-900 whitespace-nowrap">
-          {p.docNumber}
-        </span>
-      ),
-      minWidth: '120px',
-    },
-    {
-      id: 'date',
-      header: 'Date',
-      cell: (p) => (
-        <span className="font-mono text-slate-500 whitespace-nowrap">
-          {p.purchaseDate}
-        </span>
-      ),
-      minWidth: '95px',
-    },
-    {
-      id: 'vendor',
-      header: 'Vendor / Supplier',
-      cell: (p) => (
-        <span className="font-semibold text-slate-800">
-          {p.vendorName || 'Vendor'}
-        </span>
-      ),
-      minWidth: '130px',
-    },
-    {
-      id: 'amount',
-      header: 'Total (Rs.)',
-      cell: (p) => (
-        <span className="font-bold text-slate-900">
-          {formatCurrency(p.totalAmountCents)}
-        </span>
-      ),
-      isNumeric: true,
-      minWidth: '110px',
-    },
-    {
-      id: 'status',
-      header: 'Status',
-      cell: (p) => <StatusBadge status={p.paymentStatus} />,
-      align: 'center',
-      minWidth: '90px',
-    },
-  ];
+  useEffect(() => {
+    const el = panelRef.current;
+    if (!el) return;
 
-  const saleColumns: ColumnDef<Sale>[] = [
-    {
-      id: 'invoice',
-      header: 'Invoice',
-      cell: (s) => (
-        <span className="font-mono font-bold text-slate-900 whitespace-nowrap">
-          {s.docNumber}
-        </span>
+    const updateSize = () => {
+      const w = el.clientWidth;
+      if (w > 0) setChartWidth(w);
+    };
+
+    updateSize();
+    const ro = new ResizeObserver(updateSize);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const purchaseSeries = useMemo(
+    () =>
+      buildSeriesFromRecords(
+        purchases,
+        (p) => p.purchaseDate,
+        (p) => p.totalAmountCents,
+        purchasePeriod
       ),
-      minWidth: '120px',
-    },
-    {
-      id: 'date',
-      header: 'Date',
-      cell: (s) => (
-        <span className="font-mono text-slate-500 whitespace-nowrap">
-          {s.saleDate}
-        </span>
+    [purchases, purchasePeriod]
+  );
+
+  const saleSeries = useMemo(
+    () =>
+      buildSeriesFromRecords(
+        sales,
+        (s) => s.saleDate,
+        (s) => s.totalAmountCents,
+        salePeriod
       ),
-      minWidth: '95px',
-    },
-    {
-      id: 'customer',
-      header: 'Customer (گاہک)',
-      cell: (s) => (
-        <span className="font-semibold text-slate-800">
-          {s.customerName || 'Customer'}
-        </span>
-      ),
-      minWidth: '130px',
-    },
-    {
-      id: 'amount',
-      header: 'Grand Total (Rs.)',
-      cell: (s) => (
-        <span className="font-bold text-[#15803D]">
-          {formatCurrency(s.totalAmountCents)}
-        </span>
-      ),
-      isNumeric: true,
-      minWidth: '115px',
-    },
-    {
-      id: 'status',
-      header: 'Status',
-      cell: (s) => <StatusBadge status={s.paymentStatus} />,
-      align: 'center',
-      minWidth: '90px',
-    },
-  ];
+    [sales, salePeriod]
+  );
 
   return (
     <div className="space-y-4 sm:space-y-5">
@@ -187,162 +204,148 @@ export const Dashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* KPI Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        {/* Cash In Hand - Soft Peach Warm Tint */}
-        <div className="bg-[#FFF8F5] border border-[#FED7AA]/70 p-4 sm:p-4.5 rounded-2xl shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-700">Cash in Hand</span>
-            <div className="w-8 h-8 rounded-lg bg-[#FFEDD5] border border-[#FDBA74]/50 flex items-center justify-center text-[#C53030]">
-              <Wallet className="w-4 h-4" />
+      {/* KPI Cards Grid - Compact Light-Green & Off-White */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {/* Cash In Hand */}
+        <motion.div
+          whileHover={{ y: -2 }}
+          transition={{ type: 'spring', stiffness: 300, damping: 24 }}
+          className="bg-[#FDFBF9] border border-emerald-200/80 p-3.5 rounded-xl shadow-xs flex flex-col justify-between"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-slate-600">Cash in Hand</span>
+            <div className="w-7 h-7 rounded-lg bg-[#EBF5E8] border border-emerald-200 flex items-center justify-center text-[#15803D] shrink-0">
+              <Wallet className="w-3.5 h-3.5" />
             </div>
           </div>
-          <div className="mt-2 text-xl sm:text-2xl font-bold text-[#C53030] tracking-tight font-mono">
+          <div className="mt-1.5 text-lg font-extrabold text-[#C53030] tracking-tight font-mono whitespace-nowrap">
             {financial ? formatCurrency(financial.closingCashCents) : '...'}
           </div>
-          <div className="mt-1 text-[11px] text-slate-500">Reconciled with Cashbook</div>
-        </div>
+          <div className="mt-0.5 text-[10px] text-slate-500">Reconciled with Cashbook</div>
+        </motion.div>
 
-        {/* Today's Sales - Soft Mint Green Tint */}
-        <div className="bg-[#F2FBF4] border border-[#BBF7D0]/80 p-4 sm:p-4.5 rounded-2xl shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-700">Today's Sales</span>
-            <div className="w-8 h-8 rounded-lg bg-[#DCFCE7] border border-[#86EFAC]/60 flex items-center justify-center text-[#15803D]">
-              <TrendingUp className="w-4 h-4" />
+        {/* Today's Sales */}
+        <motion.div
+          whileHover={{ y: -2 }}
+          transition={{ type: 'spring', stiffness: 300, damping: 24 }}
+          className="bg-[#F2FBF4] border border-emerald-200/90 p-3.5 rounded-xl shadow-xs flex flex-col justify-between"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-slate-700">Today's Sales</span>
+            <div className="w-7 h-7 rounded-lg bg-[#DCFCE7] border border-emerald-300/70 flex items-center justify-center text-[#15803D] shrink-0">
+              <TrendingUp className="w-3.5 h-3.5" />
             </div>
           </div>
-          <div className="mt-2 text-xl sm:text-2xl font-bold text-slate-900 tracking-tight font-mono">
+          <div className="mt-1.5 text-lg font-extrabold text-slate-900 tracking-tight font-mono whitespace-nowrap">
             {financial ? formatCurrency(financial.totalSalesCents) : '...'}
           </div>
-          <div className="mt-1 text-[11px] text-[#15803D] flex items-center gap-1 font-semibold">
-            <ArrowUpRight className="w-3.5 h-3.5" />
+          <div className="mt-0.5 text-[10px] text-[#15803D] flex items-center gap-1 font-semibold whitespace-nowrap">
+            <ArrowUpRight className="w-3 h-3 shrink-0" />
             <span>Gross: {financial ? formatCurrency(financial.grossProfitCents) : '...'}</span>
           </div>
-        </div>
+        </motion.div>
 
-        {/* Total Receivables - Clean Card */}
-        <div className="bg-white border border-slate-200/90 p-4 sm:p-4.5 rounded-2xl shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-700">Customer Receivables</span>
-            <div className="w-8 h-8 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600">
-              <Users className="w-4 h-4" />
+        {/* Customer Receivables */}
+        <motion.div
+          whileHover={{ y: -2 }}
+          transition={{ type: 'spring', stiffness: 300, damping: 24 }}
+          className="bg-[#F9FCF8] border border-emerald-200/80 p-3.5 rounded-xl shadow-xs flex flex-col justify-between"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-slate-600">Customer Receivables</span>
+            <div className="w-7 h-7 rounded-lg bg-[#EBF5E8] border border-emerald-200 flex items-center justify-center text-[#15803D] shrink-0">
+              <Users className="w-3.5 h-3.5" />
             </div>
           </div>
-          <div className="mt-2 text-xl sm:text-2xl font-bold text-slate-900 tracking-tight font-mono">
+          <div className="mt-1.5 text-lg font-extrabold text-slate-900 tracking-tight font-mono whitespace-nowrap">
             {financial ? formatCurrency(financial.totalReceivablesCents) : '...'}
           </div>
-          <div className="mt-1 text-[11px] text-slate-500">Uncollected customer balances</div>
-        </div>
+          <div className="mt-0.5 text-[10px] text-slate-500">Uncollected customer balances</div>
+        </motion.div>
 
-        {/* Total Payables - Soft Pastel Yellow Tint */}
-        <div className="bg-[#FEFCE8] border border-[#FEF08A]/80 p-4 sm:p-4.5 rounded-2xl shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-700">Supplier Payables</span>
-            <div className="w-8 h-8 rounded-lg bg-[#FEF08A] border border-[#FDE047]/60 flex items-center justify-center text-[#B45309]">
-              <ArrowDownLeft className="w-4 h-4" />
+        {/* Supplier Payables */}
+        <motion.div
+          whileHover={{ y: -2 }}
+          transition={{ type: 'spring', stiffness: 300, damping: 24 }}
+          className="bg-[#F9FCF8] border border-emerald-200/80 p-3.5 rounded-xl shadow-xs flex flex-col justify-between"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-slate-600">Supplier Payables</span>
+            <div className="w-7 h-7 rounded-lg bg-[#FEF3C7] border border-amber-200 flex items-center justify-center text-[#B45309] shrink-0">
+              <ArrowDownLeft className="w-3.5 h-3.5" />
             </div>
           </div>
-          <div className="mt-2 text-xl sm:text-2xl font-bold text-slate-900 tracking-tight font-mono">
+          <div className="mt-1.5 text-lg font-extrabold text-slate-900 tracking-tight font-mono whitespace-nowrap">
             {financial ? formatCurrency(financial.totalPayablesCents) : '...'}
           </div>
-          <div className="mt-1 text-[11px] text-slate-500">Outstanding liabilities</div>
-        </div>
+          <div className="mt-0.5 text-[10px] text-slate-500">Outstanding liabilities</div>
+        </motion.div>
       </div>
 
-      {/* Stock Valuation & Low Stock Banner */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-        {/* Total Inventory Valuation - Warm Maize Yellow Banner */}
-        <div className="md:col-span-2 bg-[#FEF9E7] border border-[#FDE68A]/80 p-4 sm:p-5 rounded-2xl flex items-center justify-between shadow-xs">
-          <div>
-            <div className="text-xs font-semibold text-slate-700">Total Inventory Valuation</div>
-            <div className="text-xl sm:text-2xl font-bold text-slate-900 mt-1 font-mono">
-              {financial ? formatCurrency(financial.totalStockValuationCents) : '...'}
-            </div>
-            <p className="text-xs text-slate-500 mt-0.5">Weighted average acquisition cost basis across all commodities</p>
+      {/* Live Purchases & Sales PeakCharts */}
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between px-1">
+          <div className="flex items-center gap-3">
+            <h2 className="text-sm font-bold text-slate-900">
+              Trade Analytics — Purchases & Sales (خریداری و فروخت)
+            </h2>
           </div>
-          <div className="w-11 h-11 rounded-2xl bg-[#FDE047]/60 border border-[#FACC15]/60 flex items-center justify-center text-[#B45309] shadow-xs shrink-0">
-            <Boxes className="w-5 h-5" />
+          <div className="flex items-center gap-4 text-xs font-semibold">
+            <Link to="/purchases" className="text-sky-700 hover:underline">
+              View Purchases →
+            </Link>
+            <Link to="/sales" className="text-[#15803D] hover:underline">
+              View Sales →
+            </Link>
           </div>
         </div>
 
-        {/* Low Stock Warnings - Calm neutral if 0, Amber if > 0 */}
         <div
-          className={`p-4 sm:p-5 rounded-2xl flex items-center justify-between shadow-xs border ${
-            lowStockCount > 0
-              ? 'bg-[#FFFBEB] border-[#FDE68A]/80 text-[#D97706]'
-              : 'bg-white border-slate-200/90 text-slate-800'
-          }`}
+          ref={panelRef}
+          className="w-full flex flex-col gap-4"
         >
-          <div>
-            <div className="text-xs font-semibold text-slate-700">Low Stock Warnings</div>
-            <div
-              className={`text-xl sm:text-2xl font-bold mt-1 font-mono ${
-                lowStockCount > 0 ? 'text-[#D97706]' : 'text-[#15803D]'
-              }`}
-            >
-              {lowStockCount} Items
-            </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              {lowStockCount > 0 ? 'Items below reorder threshold' : 'All stock levels healthy'}
-            </p>
-          </div>
-          <div
-            className={`w-11 h-11 rounded-2xl flex items-center justify-center shadow-xs shrink-0 border ${
-              lowStockCount > 0
-                ? 'bg-[#FED7AA] border-[#FDBA74]/60 text-[#C2410C]'
-                : 'bg-emerald-50 border-emerald-200 text-[#15803D]'
-            }`}
-          >
-            {lowStockCount > 0 ? (
-              <AlertTriangle className="w-5 h-5" />
-            ) : (
-              <CheckCircle2 className="w-5 h-5" />
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Recent Purchases and Recent Sales Tables using Shared DataTable */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
-        {/* Recent Purchases */}
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between px-1">
-            <h2 className="text-sm font-bold text-slate-900">Recent Purchases (تازہ خریداری)</h2>
-            <Link
-              to="/purchases"
-              className="text-xs text-[#15803D] hover:text-[#166534] hover:underline font-semibold"
-            >
-              View All →
-            </Link>
-          </div>
-          <DataTable
-            data={recentPurchases}
-            columns={purchaseColumns}
-            getRowId={(p) => p.id}
-            loading={loading}
-            emptyMessage="No purchases recorded yet"
-            emptySubMessage="Click 'New Purchase' above to record inbound commodities"
+          <PeakChart
+            layout="horizontal"
+            glow={false}
+            width={chartWidth}
+            height={176}
+            accent="#2ec99a"
+            data={saleSeries.data}
+            labels={saleSeries.labels}
+            value={saleSeries.totalK}
+            valueSuffix="k"
+            decimals={1}
+            title="Sales Collections"
+            caption={`${saleSeries.count} invoices • Customer receipts (فروخت)`}
+            updatedText=""
+            trend={saleSeries.totalK > 0 ? 'up' : 'none'}
+            period={salePeriod}
+            onPeriodChange={(p) => setSalePeriod(p as PeriodKey)}
+            formatValue={(v) =>
+              `Rs. ${Math.round(v * 1000).toLocaleString('en-US')}`
+            }
           />
-        </div>
 
-        {/* Recent Sales */}
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between px-1">
-            <h2 className="text-sm font-bold text-slate-900">Recent Sales (تازہ فروخت)</h2>
-            <Link
-              to="/sales"
-              className="text-xs text-[#15803D] hover:text-[#166534] hover:underline font-semibold"
-            >
-              View All →
-            </Link>
-          </div>
-          <DataTable
-            data={recentSales}
-            columns={saleColumns}
-            getRowId={(s) => s.id}
-            loading={loading}
-            emptyMessage="No sales recorded yet"
-            emptySubMessage="Click 'New Sale' above to create customer invoice vouchers"
+          <PeakChart
+            layout="horizontal"
+            glow={false}
+            width={chartWidth}
+            height={176}
+            accent="#4ade80"
+            data={purchaseSeries.data}
+            labels={purchaseSeries.labels}
+            value={purchaseSeries.totalK}
+            valueSuffix="k"
+            decimals={1}
+            title="Purchase Payments"
+            caption={`${purchaseSeries.count} bills • Supplier payouts (خریداری)`}
+            updatedText=""
+            trend={purchaseSeries.totalK > 0 ? 'up' : 'none'}
+            period={purchasePeriod}
+            onPeriodChange={(p) => setPurchasePeriod(p as PeriodKey)}
+            formatValue={(v) =>
+              `Rs. ${Math.round(v * 1000).toLocaleString('en-US')}`
+            }
           />
         </div>
       </div>

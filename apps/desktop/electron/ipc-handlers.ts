@@ -29,6 +29,7 @@ import {
 } from '@inventory/database-local';
 import { DesktopSyncWorker, SyncWorkerState } from './sync-worker.js';
 import { BackupManager } from './backup-manager.js';
+import { DeviceConfigStore } from './device-config.js';
 
 export interface AppRepositories {
   parties: PartiesRepository;
@@ -49,9 +50,11 @@ export function registerIpcHandlers(
   repos: AppRepositories,
   syncWorker: DesktopSyncWorker,
   backupManager: BackupManager,
-  deviceCode: string,
+  deviceConfig: DeviceConfigStore,
   mainWindow: BrowserWindow
 ): void {
+  const deviceCode = deviceConfig.getDeviceCode();
+  const deviceName = deviceConfig.getDeviceName();
   let currentUser: User | null = null;
 
   // Broadcast sync updates to the renderer
@@ -78,32 +81,58 @@ export function registerIpcHandlers(
 
   // --- Auth Handlers ---
   ipcMain.handle('auth:login', async (_e, { username, password }) => {
-    // 1. Try local offline authentication
-    let user = await repos.users.authenticateOffline(username, password);
+    const state = syncWorker.getState();
+    let user: User | null = null;
 
-    // 2. If not found locally, try online login to fetch user and update local credentials
-    if (!user) {
-      const state = syncWorker.getState();
+    // 1. Try online authentication first when API URL is configured
+    if (state.apiUrl) {
       try {
         const res = await fetch(`${state.apiUrl}/api/v1/auth/login`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username, password }),
+          body: JSON.stringify({ username, password, deviceCode, deviceName }),
         });
+
+        if (res.status === 403) {
+          const errData: any = await res.json().catch(() => ({}));
+          throw new Error(errData.error || 'This device has been revoked by the administrator');
+        }
+
+        if (res.status === 401) {
+          throw new Error('Invalid username or password');
+        }
+
         if (res.ok) {
           const data: any = await res.json();
-          // Save user locally for offline access
-          user = await repos.users.createUser(
-            data.user.username,
-            data.user.fullName,
-            password,
-            data.user.role
-          );
-          syncWorker.setToken(data.token);
+          if (data.token) {
+            deviceConfig.setToken(data.token);
+            syncWorker.setToken(data.token);
+          }
+          // Ensure local SQLite user exists for offline fallback
+          user = await repos.users.authenticateOffline(username, password);
+          if (!user) {
+            user = await repos.users.createUser(
+              data.user.username,
+              data.user.fullName,
+              password,
+              data.user.role
+            );
+          }
         }
-      } catch (err) {
-        console.error('Online login attempt failed:', err);
+      } catch (err: any) {
+        if (
+          err?.message === 'Invalid username or password' ||
+          err?.message?.includes('revoked')
+        ) {
+          throw err;
+        }
+        console.warn('[auth:login] Central server unreachable, falling back to offline auth:', err?.message);
       }
+    }
+
+    // 2. Offline fallback if central server was unreachable
+    if (!user) {
+      user = await repos.users.authenticateOffline(username, password);
     }
 
     if (!user) {
@@ -112,26 +141,12 @@ export function registerIpcHandlers(
 
     currentUser = user;
 
-    // 3. Ensure sync worker has an authorized token from the central sync server
-    const state = syncWorker.getState();
-    try {
-      const tokenRes = await fetch(`${state.apiUrl}/api/v1/auth/sync-token`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          deviceCode,
-          username: user.username,
-          role: user.role,
-        }),
-      });
-      if (tokenRes.ok) {
-        const data: any = await tokenRes.json();
-        if (data.token) {
-          syncWorker.setToken(data.token);
-        }
+    // Restore stored token if offline login succeeded and we have a previously saved token
+    if (!syncWorker.getState().token) {
+      const savedToken = deviceConfig.getToken();
+      if (savedToken) {
+        syncWorker.setToken(savedToken);
       }
-    } catch (err) {
-      console.log('[auth:login] Sync token acquisition deferred:', err);
     }
 
     // Trigger immediate sync cycle in the background
@@ -143,6 +158,7 @@ export function registerIpcHandlers(
   ipcMain.handle('auth:logout', async () => {
     currentUser = null;
     syncWorker.setToken(undefined);
+    deviceConfig.setToken(undefined);
     return true;
   });
 
@@ -166,21 +182,27 @@ export function registerIpcHandlers(
 
     // 2. Attempt online setup if central server is reachable
     const state = syncWorker.getState();
-    try {
-      const res = await fetch(`${state.apiUrl}/api/v1/auth/setup`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(input),
-      });
-      if (res.ok) {
-        const data: any = await res.json();
-        syncWorker.setToken(data.token);
-        if (data.device?.deviceCode) {
-          syncWorker.setDeviceId(data.device.deviceCode);
+    if (state.apiUrl) {
+      try {
+        const res = await fetch(`${state.apiUrl}/api/v1/auth/setup`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...input,
+            initialDeviceCode: deviceCode,
+            initialDeviceName: input.initialDeviceName || deviceName,
+          }),
+        });
+        if (res.ok) {
+          const data: any = await res.json();
+          if (data.token) {
+            deviceConfig.setToken(data.token);
+            syncWorker.setToken(data.token);
+          }
         }
+      } catch (onlineErr) {
+        console.warn('Central server setup skipped or offline:', onlineErr);
       }
-    } catch (onlineErr) {
-      console.warn('Central server setup skipped or offline:', onlineErr);
     }
 
     currentUser = admin;
@@ -190,12 +212,16 @@ export function registerIpcHandlers(
   // --- Parties Handlers (Vendors & Customers) ---
   ipcMain.handle('parties:create', async (_e, input: PartyInput) => {
     requireUser();
-    return await repos.parties.createParty(input, deviceCode);
+    const res = await repos.parties.createParty(input, deviceCode);
+    syncWorker.scheduleSyncSoon();
+    return res;
   });
 
   ipcMain.handle('parties:update', async (_e, { id, input }) => {
     requireUser();
-    return await repos.parties.updateParty(id, input, deviceCode);
+    const res = await repos.parties.updateParty(id, input, deviceCode);
+    syncWorker.scheduleSyncSoon();
+    return res;
   });
 
   ipcMain.handle('parties:list', async (_e, options) => {
@@ -230,12 +256,16 @@ export function registerIpcHandlers(
   // --- Products Handlers ---
   ipcMain.handle('products:create', async (_e, input: ProductInput) => {
     requireUser();
-    return await repos.products.createProduct(input, deviceCode);
+    const res = await repos.products.createProduct(input, deviceCode);
+    syncWorker.scheduleSyncSoon();
+    return res;
   });
 
   ipcMain.handle('products:update', async (_e, { id, input }) => {
     requireAdmin();
-    return await repos.products.updateProduct(id, input, deviceCode);
+    const res = await repos.products.updateProduct(id, input, deviceCode);
+    syncWorker.scheduleSyncSoon();
+    return res;
   });
 
   ipcMain.handle('products:list', async (_e, options) => {
@@ -261,13 +291,16 @@ export function registerIpcHandlers(
   // --- Purchases Handlers (Accessible to Admin & Authorized Employee) ---
   ipcMain.handle('purchases:create', async (_e, input: CreatePurchaseInput) => {
     const user = requireUser();
-    const canMakePayment = user.role === UserRole.ADMIN;
-    return await repos.purchases.createPurchase(input, user.id, deviceCode, canMakePayment);
+    const res = await repos.purchases.createPurchase(input, user.id, deviceCode, true);
+    syncWorker.scheduleSyncSoon();
+    return res;
   });
 
   ipcMain.handle('purchases:update', async (_e, { id, input }) => {
     const user = requireUser();
-    return await repos.purchases.updatePurchase(id, input, user, deviceCode);
+    const res = await repos.purchases.updatePurchase(id, input, user, deviceCode);
+    syncWorker.scheduleSyncSoon();
+    return res;
   });
 
   ipcMain.handle('purchases:list', async (_e, options) => {
@@ -282,7 +315,9 @@ export function registerIpcHandlers(
 
   ipcMain.handle('purchases:cancel', async (_e, id: string) => {
     const user = requireAdmin();
-    return await repos.purchases.cancelPurchase(id, user.id, deviceCode);
+    const res = await repos.purchases.cancelPurchase(id, user.id, deviceCode);
+    syncWorker.scheduleSyncSoon();
+    return res;
   });
 
   // --- Audit Logs Handlers (Tamper-proof, append-only ledger) ---
@@ -294,7 +329,9 @@ export function registerIpcHandlers(
   // --- Vendor Payments Handlers (Admin Only) ---
   ipcMain.handle('payments:record', async (_e, input: VendorPaymentInput) => {
     const user = requireAdmin();
-    return await repos.payments.recordPayment(input, user.id, deviceCode);
+    const res = await repos.payments.recordPayment(input, user.id, deviceCode);
+    syncWorker.scheduleSyncSoon();
+    return res;
   });
 
   ipcMain.handle('payments:list', async (_e, options) => {
@@ -310,7 +347,9 @@ export function registerIpcHandlers(
   // --- Sales Handlers (Admin Only) ---
   ipcMain.handle('sales:create', async (_e, input: CreateSaleInput) => {
     const user = requireAdmin();
-    return await repos.sales.createSale(input, user.id, deviceCode);
+    const res = await repos.sales.createSale(input, user.id, deviceCode);
+    syncWorker.scheduleSyncSoon();
+    return res;
   });
 
   ipcMain.handle('sales:list', async (_e, options) => {
@@ -325,13 +364,17 @@ export function registerIpcHandlers(
 
   ipcMain.handle('sales:cancel', async (_e, id: string) => {
     const user = requireAdmin();
-    return await repos.sales.cancelSale(id, user.id, deviceCode);
+    const res = await repos.sales.cancelSale(id, user.id, deviceCode);
+    syncWorker.scheduleSyncSoon();
+    return res;
   });
 
   // --- Customer Receipts Handlers (Admin Only) ---
   ipcMain.handle('receipts:record', async (_e, input: CustomerReceiptInput) => {
     const user = requireAdmin();
-    return await repos.receipts.recordReceipt(input, user.id, deviceCode);
+    const res = await repos.receipts.recordReceipt(input, user.id, deviceCode);
+    syncWorker.scheduleSyncSoon();
+    return res;
   });
 
   ipcMain.handle('receipts:list', async (_e, options) => {
@@ -346,18 +389,24 @@ export function registerIpcHandlers(
 
   ipcMain.handle('receipts:update', async (_e, { id, input }) => {
     const user = requireAdmin();
-    return await repos.receipts.updateReceipt(id, input, user.id, deviceCode);
+    const res = await repos.receipts.updateReceipt(id, input, user.id, deviceCode);
+    syncWorker.scheduleSyncSoon();
+    return res;
   });
 
   ipcMain.handle('receipts:delete', async (_e, { id }) => {
     const user = requireAdmin();
-    return await repos.receipts.deleteReceipt(id, user.id, deviceCode);
+    const res = await repos.receipts.deleteReceipt(id, user.id, deviceCode);
+    syncWorker.scheduleSyncSoon();
+    return res;
   });
 
   // --- Shop Expenses Handlers (Admin Only) ---
   ipcMain.handle('expenses:create', async (_e, input: ShopExpenseInput) => {
     const user = requireAdmin();
-    return await repos.expenses.createExpense(input, user.id, deviceCode);
+    const res = await repos.expenses.createExpense(input, user.id, deviceCode);
+    syncWorker.scheduleSyncSoon();
+    return res;
   });
 
   ipcMain.handle('expenses:list', async (_e, options) => {
@@ -367,7 +416,9 @@ export function registerIpcHandlers(
 
   ipcMain.handle('expenses:reverse', async (_e, { id, reason }) => {
     const user = requireAdmin();
-    return await repos.expenses.reverseExpense(id, user.id, reason);
+    const res = await repos.expenses.reverseExpense(id, user.id, reason);
+    syncWorker.scheduleSyncSoon();
+    return res;
   });
 
   ipcMain.handle('expenses:listCategories', async () => {
@@ -442,7 +493,16 @@ export function registerIpcHandlers(
 
   ipcMain.handle('employees:create', async (_e, { username, fullName, password, role }) => {
     requireAdmin();
-    return await repos.users.createUser(username, fullName, password, role);
+    const created = await repos.users.createUser(username, fullName, password, role);
+    const state = syncWorker.getState();
+    if (state.apiUrl && state.token) {
+      fetch(`${state.apiUrl}/api/v1/auth/users/sync`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.token}` },
+        body: JSON.stringify({ username, fullName, password, role, active: true }),
+      }).catch(() => {});
+    }
+    return created;
   });
 
   ipcMain.handle('employees:update', async (_e, { id, username, fullName, password, role, active }) => {
@@ -450,6 +510,20 @@ export function registerIpcHandlers(
     const updated = await repos.users.updateUser(id, { username, fullName, password, role, active });
     if (currentUser && currentUser.id === id) {
       currentUser = updated;
+    }
+    const state = syncWorker.getState();
+    if (state.apiUrl && state.token) {
+      fetch(`${state.apiUrl}/api/v1/auth/users/sync`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.token}` },
+        body: JSON.stringify({
+          username: updated.username,
+          fullName: updated.fullName,
+          password: password || undefined,
+          role: updated.role,
+          active: updated.active,
+        }),
+      }).catch(() => {});
     }
     return updated;
   });
@@ -480,17 +554,66 @@ export function registerIpcHandlers(
     return await backupManager.restoreBackup(filepath);
   });
 
-  // --- System Handlers ---
+  // --- System & Device Management Handlers ---
   ipcMain.handle('system:getDeviceInfo', async () => {
     return {
       deviceCode,
+      deviceName,
       apiUrl: syncWorker.getState().apiUrl,
     };
   });
 
   ipcMain.handle('system:setApiUrl', async (_e, url: string) => {
+    // Allow configuring server URL before login (initial setup) or as Admin
+    if (currentUser && currentUser.role !== UserRole.ADMIN) {
+      throw new Error('Access denied: Administrator role required');
+    }
+    const trimmed = String(url || '').trim().replace(/\/+$/, '');
+    if (trimmed && !/^https?:\/\/.+/i.test(trimmed)) {
+      throw new Error('Server URL must start with https:// or http://');
+    }
+    deviceConfig.setApiUrl(trimmed);
+    syncWorker.setApiUrl(trimmed);
+    return true;
+  });
+
+  ipcMain.handle('devices:list', async () => {
     requireAdmin();
-    syncWorker.setApiUrl(url);
+    const state = syncWorker.getState();
+    if (!state.apiUrl || !state.token) {
+      throw new Error('Connect and sign in to the central server to manage devices');
+    }
+    const res = await fetch(`${state.apiUrl}/api/v1/devices/list`, {
+      headers: { Authorization: `Bearer ${state.token}` },
+    });
+    if (!res.ok) {
+      const err: any = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to fetch registered devices');
+    }
+    return await res.json();
+  });
+
+  ipcMain.handle('devices:revoke', async (_e, id: string) => {
+    requireAdmin();
+    const state = syncWorker.getState();
+    if (!state.apiUrl || !state.token) throw new Error('Not connected to central server');
+    const res = await fetch(`${state.apiUrl}/api/v1/devices/${encodeURIComponent(id)}/revoke`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${state.token}` },
+    });
+    if (!res.ok) throw new Error('Failed to revoke device');
+    return true;
+  });
+
+  ipcMain.handle('devices:restore', async (_e, id: string) => {
+    requireAdmin();
+    const state = syncWorker.getState();
+    if (!state.apiUrl || !state.token) throw new Error('Not connected to central server');
+    const res = await fetch(`${state.apiUrl}/api/v1/devices/${encodeURIComponent(id)}/restore`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${state.token}` },
+    });
+    if (!res.ok) throw new Error('Failed to restore device');
     return true;
   });
 }

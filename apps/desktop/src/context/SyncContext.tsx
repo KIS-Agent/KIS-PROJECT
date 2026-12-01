@@ -5,7 +5,9 @@ export type SyncStatusType =
   | 'OFFLINE'
   | 'SYNCING'
   | 'PENDING'
-  | 'CONFLICT';
+  | 'CONFLICT'
+  | 'AUTH_REQUIRED'
+  | 'REVOKED';
 
 export interface SyncState {
   status: SyncStatusType;
@@ -14,6 +16,7 @@ export interface SyncState {
   openConflictCount: number;
   apiUrl: string;
   deviceId: string;
+  lastError?: string;
 }
 
 interface SyncContextType {

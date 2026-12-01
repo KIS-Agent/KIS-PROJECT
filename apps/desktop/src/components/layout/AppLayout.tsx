@@ -76,9 +76,32 @@ export const AppLayout: React.FC = () => {
         );
       case 'PENDING':
         return (
-          <div className="flex items-center gap-1.5 px-3 py-1 bg-amber-50 text-amber-700 border border-amber-200 rounded-full text-xs font-medium">
+          <div
+            title={syncState.lastError || 'Waiting to synchronize pending changes'}
+            className="flex items-center gap-1.5 px-3 py-1 bg-amber-50 text-amber-700 border border-amber-200 rounded-full text-xs font-medium"
+          >
             <Clock className="w-3.5 h-3.5 text-amber-600" />
             <span>Pending ({syncState.pendingCount})</span>
+          </div>
+        );
+      case 'AUTH_REQUIRED':
+        return (
+          <div
+            title={syncState.lastError || 'Sign in online to synchronize'}
+            className="flex items-center gap-1.5 px-3 py-1 bg-amber-50 text-amber-700 border border-amber-200 rounded-full text-xs font-medium"
+          >
+            <Clock className="w-3.5 h-3.5 text-amber-600" />
+            <span>Sign in to Sync{syncState.pendingCount > 0 ? ` (${syncState.pendingCount})` : ''}</span>
+          </div>
+        );
+      case 'REVOKED':
+        return (
+          <div
+            title={syncState.lastError || 'Device access revoked by administrator'}
+            className="flex items-center gap-1.5 px-3 py-1 bg-rose-50 text-rose-700 border border-rose-200 rounded-full text-xs font-medium"
+          >
+            <AlertTriangle className="w-3.5 h-3.5 text-rose-600" />
+            <span>Device Revoked</span>
           </div>
         );
       case 'CONFLICT':
@@ -91,9 +114,12 @@ export const AppLayout: React.FC = () => {
       case 'OFFLINE':
       default:
         return (
-          <div className="flex items-center gap-1.5 px-3 py-1 bg-slate-100 text-slate-600 border border-slate-200 rounded-full text-xs font-medium">
+          <div
+            title={syncState.lastError || 'Central server unreachable'}
+            className="flex items-center gap-1.5 px-3 py-1 bg-slate-100 text-slate-600 border border-slate-200 rounded-full text-xs font-medium"
+          >
             <WifiOff className="w-3.5 h-3.5 text-slate-500" />
-            <span>Offline</span>
+            <span>Offline{syncState.pendingCount > 0 ? ` (${syncState.pendingCount})` : ''}</span>
           </div>
         );
     }
@@ -113,7 +139,7 @@ export const AppLayout: React.FC = () => {
           {/* Logo Brand Header */}
           <div className="px-3 py-3.5 border-b border-emerald-900/10 bg-[#E2EFE0]/70 flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-white p-1 shadow-sm border border-emerald-600/30 flex items-center justify-center shrink-0 overflow-hidden ring-2 ring-emerald-500/20">
-              <img src="/logo.jpg" alt="Corn Logo" className="w-full h-full object-contain" />
+              <img src="./logo.jpg" alt="Corn Logo" className="w-full h-full object-contain" />
             </div>
             <div className="min-w-0 flex-1">
               <div
@@ -554,7 +580,7 @@ export const AppLayout: React.FC = () => {
         <header className="h-16 px-6 bg-white border-b border-slate-200 flex items-center justify-between shrink-0 shadow-sm">
           <div className="flex items-center gap-3.5">
             <div className="w-9 h-9 rounded-xl bg-white p-0.5 border border-emerald-600/30 shadow-sm flex items-center justify-center overflow-hidden shrink-0">
-              <img src="/logo.jpg" alt="Logo" className="w-full h-full object-contain" />
+              <img src="./logo.jpg" alt="Logo" className="w-full h-full object-contain" />
             </div>
             <div className="flex items-baseline gap-2.5">
               <span dir="rtl" className="font-urdu font-bold text-xl text-[#14532D] drop-shadow-sm leading-normal">

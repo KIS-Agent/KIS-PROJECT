@@ -21,10 +21,14 @@ import { formatErrorMessage } from '../utils/errors';
 import { DataTable, ColumnDef } from '../components/ui/DataTable';
 import { PageHeader } from '../components/ui/PageHeader';
 import { TableToolbar } from '../components/ui/TableToolbar';
+import { SegmentedControl } from '../components/ui/SegmentedControl';
+import { ElitePlanCard } from '../components/ui/elite-plan-card';
+import { Button } from '../components/ui/button';
 
 export const Customers: React.FC = () => {
   const [customers, setCustomers] = useState<Party[]>([]);
   const [search, setSearch] = useState('');
+  const [viewMode, setViewMode] = useState<'TABLE' | 'CARDS'>('TABLE');
   const [loading, setLoading] = useState(true);
 
   // Modal & Profile states
@@ -241,31 +245,73 @@ export const Customers: React.FC = () => {
         search={search}
         onSearchChange={setSearch}
         searchPlaceholder="Search customer by name, code, phone, or address..."
+        totalCount={customers.length}
+        filteredCount={filtered.length}
+        actions={
+          <SegmentedControl<'TABLE' | 'CARDS'>
+            value={viewMode}
+            onChange={setViewMode}
+            options={[
+              { id: 'TABLE', label: 'Table' },
+              { id: 'CARDS', label: 'Cards' },
+            ]}
+          />
+        }
       />
 
-      {/* Unified Customers DataTable */}
-      <DataTable
-        data={filtered}
-        columns={customerColumns}
-        getRowId={(c) => c.id}
-        loading={loading}
-        emptyMessage="No customers registered"
-        emptySubMessage={
-          search
-            ? 'No customers matched your search query. Try clearing the search filter.'
-            : 'Click "Add New Customer" above to register buyer accounts and record balances.'
-        }
-        emptyAction={
-          search ? (
-            <button
-              onClick={() => setSearch('')}
-              className="px-3 py-1.5 text-xs text-[#15803D] font-semibold hover:underline"
-            >
-              Clear Search Filter
-            </button>
-          ) : undefined
-        }
-      />
+      {viewMode === 'TABLE' ? (
+        <DataTable
+          data={filtered}
+          columns={customerColumns}
+          getRowId={(c) => c.id}
+          loading={loading}
+          emptyMessage="No customers registered"
+          emptySubMessage={
+            search
+              ? 'No customers matched your search query. Try clearing the search filter.'
+              : 'Click "Add New Customer" above to register buyer accounts and record balances.'
+          }
+          emptyAction={
+            search ? (
+              <button
+                onClick={() => setSearch('')}
+                className="px-3 py-1.5 text-xs text-[#15803D] font-semibold hover:underline"
+              >
+                Clear Search Filter
+              </button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+          {filtered.map((c) => (
+            <ElitePlanCard
+              key={c.id}
+              subtitle={c.code}
+              title={c.name}
+              description={c.notes || c.address || 'Registered customer account'}
+              icon={<Users className="w-4 h-4" />}
+              highlights={[
+                c.phone || 'No phone',
+                `Open: ${formatCurrency(c.openingReceivableCents)}`,
+              ]}
+              actionLabel="View Profile"
+              onAction={() => handleViewSummary(c)}
+              secondaryAction={
+                <Button
+                  size="icon"
+                  variant="outline"
+                  onClick={() => handleOpenEdit(c)}
+                  title="Edit Customer"
+                  className="h-8 w-8 shrink-0"
+                >
+                  <Edit2 className="w-3.5 h-3.5" />
+                </Button>
+              }
+            />
+          ))}
+        </div>
+      )}
 
       {/* Add / Edit Customer Modal */}
       {showModal && (

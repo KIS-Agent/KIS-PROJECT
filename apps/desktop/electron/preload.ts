@@ -97,9 +97,12 @@ export const electronAPI = {
   canRestoreSafely: () => ipcRenderer.invoke('backups:canRestoreSafely'),
   restoreBackup: (filepath: string) => ipcRenderer.invoke('backups:restore', filepath),
 
-  // System
+  // System & Devices
   getDeviceInfo: () => ipcRenderer.invoke('system:getDeviceInfo'),
   setApiUrl: (url: string) => ipcRenderer.invoke('system:setApiUrl', url),
+  listDevices: () => ipcRenderer.invoke('devices:list'),
+  revokeDevice: (id: string) => ipcRenderer.invoke('devices:revoke', id),
+  restoreDevice: (id: string) => ipcRenderer.invoke('devices:restore', id),
 
   // Backend readiness
   onBackendReady: (callback: () => void) => {

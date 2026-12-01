@@ -2,19 +2,23 @@ import React, { useState, useEffect } from 'react';
 import {
   Boxes,
   Plus,
-  AlertTriangle,
   SlidersHorizontal,
   History,
   X,
   PackagePlus,
+  Edit2,
+  Trash2,
 } from 'lucide-react';
 import {
+  Product,
   ProductStockSummary,
   StockMovement,
   formatCurrency,
   formatKg,
   kgToGrams,
+  gramsToKg,
   decimalToCents,
+  centsToDecimal,
 } from '@inventory/shared';
 import { PageHeader } from '../components/ui/PageHeader';
 import { TableToolbar } from '../components/ui/TableToolbar';
@@ -33,6 +37,8 @@ export const Inventory: React.FC = () => {
 
   // Modals
   const [showProductModal, setShowProductModal] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [deletingProduct, setDeletingProduct] = useState<ProductStockSummary | null>(null);
   const [showAdjustmentModal, setShowAdjustmentModal] = useState(false);
 
   // New Product Form
@@ -74,28 +80,68 @@ export const Inventory: React.FC = () => {
     loadData();
   }, []);
 
-  const handleCreateProduct = async (e: React.FormEvent) => {
+  const handleOpenEditProduct = async (summary: ProductStockSummary) => {
+    if (!window.electronAPI) return;
+    setProductError(null);
+    try {
+      const prod = await window.electronAPI.getProductById(summary.productId);
+      if (!prod) return;
+      setEditingProduct(prod);
+      setCode(prod.code);
+      setName(prod.name);
+      setSku(prod.sku || '');
+      setOpeningKg(prod.openingQuantityGrams ? String(gramsToKg(prod.openingQuantityGrams)) : '');
+      setOpeningVal(prod.openingValueCents ? String(centsToDecimal(prod.openingValueCents)) : '');
+      setReorderKg(prod.reorderThresholdGrams ? String(gramsToKg(prod.reorderThresholdGrams)) : '');
+      setShowProductModal(true);
+    } catch (err: any) {
+      console.error('Failed to load product for edit:', err);
+    }
+  };
+
+  const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     setProductError(null);
     setSubmitting(true);
 
     try {
-      await window.electronAPI.createProduct({
+      const payload = {
         code: code.trim(),
         name: name.trim(),
         sku: sku.trim() || undefined,
-        unit: 'KG',
+        unit: 'KG' as const,
         openingQuantityGrams: openingKg ? kgToGrams(openingKg) : 0,
         openingValueCents: openingVal ? decimalToCents(openingVal) : 0,
         reorderThresholdGrams: reorderKg ? kgToGrams(reorderKg) : undefined,
         active: true,
-      });
+      };
+
+      if (editingProduct) {
+        await window.electronAPI.updateProduct(editingProduct.id, payload);
+      } else {
+        await window.electronAPI.createProduct(payload);
+      }
 
       setShowProductModal(false);
       resetProductForm();
       await loadData();
     } catch (err: any) {
       setProductError(formatErrorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteProduct = async () => {
+    if (!deletingProduct || !window.electronAPI) return;
+    setSubmitting(true);
+    try {
+      await window.electronAPI.updateProduct(deletingProduct.productId, { active: false });
+      setDeletingProduct(null);
+      await loadData();
+    } catch (err: any) {
+      alert(formatErrorMessage(err));
+      setDeletingProduct(null);
     } finally {
       setSubmitting(false);
     }
@@ -131,6 +177,7 @@ export const Inventory: React.FC = () => {
   };
 
   const resetProductForm = () => {
+    setEditingProduct(null);
     setCode(`PRD-${(stockSummaries.length + 1).toString().padStart(3, '0')}`);
     setName('');
     setSku('');
@@ -249,6 +296,33 @@ export const Inventory: React.FC = () => {
       minWidth: '90px',
       cell: (row) => (
         <StatusBadge status={row.isLowStock ? 'LOW_STOCK' : 'NORMAL'} />
+      ),
+    },
+    {
+      id: 'actions',
+      header: 'Actions',
+      align: 'right',
+      stickyRight: true,
+      minWidth: '95px',
+      cell: (row) => (
+        <div className="flex items-center justify-end gap-1.5">
+          <button
+            type="button"
+            onClick={() => handleOpenEditProduct(row)}
+            className="p-1.5 text-slate-500 hover:text-[#15803D] hover:bg-emerald-50 rounded-lg transition-colors"
+            title="Edit Product"
+          >
+            <Edit2 className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setDeletingProduct(row)}
+            className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+            title="Delete Product"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
       ),
     },
   ];
@@ -423,12 +497,14 @@ export const Inventory: React.FC = () => {
         </div>
       )}
 
-      {/* Add Product Modal */}
+      {/* Add / Edit Product Modal */}
       {showProductModal && (
         <div className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 z-50">
           <div className="w-full max-w-md bg-white border border-slate-200/80 rounded-2xl shadow-xl p-6">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
-              <h2 className="text-base font-extrabold text-slate-900">Add New Product</h2>
+              <h2 className="text-base font-extrabold text-slate-900">
+                {editingProduct ? `Edit Product: ${editingProduct.name}` : 'Add New Product'}
+              </h2>
               <button
                 type="button"
                 onClick={() => setShowProductModal(false)}
@@ -444,7 +520,7 @@ export const Inventory: React.FC = () => {
               </div>
             )}
 
-            <form onSubmit={handleCreateProduct} className="space-y-3 text-xs">
+            <form onSubmit={handleSaveProduct} className="space-y-3 text-xs">
               <div>
                 <label className="block text-slate-700 mb-1 font-medium">Product Code *</label>
                 <input
@@ -529,7 +605,13 @@ export const Inventory: React.FC = () => {
                   disabled={submitting}
                   className="px-4 py-2 bg-[#15803D] hover:bg-[#166534] text-white rounded-lg font-semibold shadow-xs transition-colors"
                 >
-                  {submitting ? 'Creating...' : 'Create Product'}
+                  {submitting
+                    ? editingProduct
+                      ? 'Saving...'
+                      : 'Creating...'
+                    : editingProduct
+                    ? 'Save Changes'
+                    : 'Create Product'}
                 </button>
               </div>
             </form>
@@ -631,6 +713,46 @@ export const Inventory: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Product Confirmation Modal */}
+      {deletingProduct && (
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="w-full max-w-sm bg-white border border-slate-200/80 rounded-2xl shadow-xl p-6 text-xs">
+            <div className="flex items-center gap-3 mb-3 text-rose-600">
+              <div className="w-10 h-10 rounded-full bg-rose-50 border border-rose-200 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5 text-rose-600" />
+              </div>
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900">Delete Product</h3>
+                <p className="text-[11px] text-slate-500">Remove from active stock & selections</p>
+              </div>
+            </div>
+
+            <p className="text-slate-700 leading-relaxed mb-4">
+              Are you sure you want to delete <strong className="text-slate-900">{deletingProduct.productName}</strong>?
+              Existing historical vouchers and invoices will remain preserved.
+            </p>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={() => setDeletingProduct(null)}
+                className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-medium transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handleDeleteProduct}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-semibold shadow-xs transition-colors"
+              >
+                {submitting ? 'Deleting...' : 'Delete Product'}
+              </button>
+            </div>
           </div>
         </div>
       )}

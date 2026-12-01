@@ -127,7 +127,7 @@ DATABASE_URL=postgresql://postgres.cbfxwnufobtcfpcebpjp:Supabase%2312345@aws-0-a
 
 - **Desktop Application** (fully offline without API):
   ```bash
-  pnpm --filter @inventory/desktop dev
+   pnpm --filter @inventory/desktop dev
   ```
   Opens the Electron window. On first launch you will be prompted with the **First-Run Setup** wizard to create your business profile and initial administrator account. No default passwords are ever shipped.
 

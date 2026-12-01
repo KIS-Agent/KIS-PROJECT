@@ -9,6 +9,7 @@ import path from 'path';
 const workspaceRoot = path.resolve(__dirname, '../..');
 
 export default defineConfig({
+  base: './',
   plugins: [
     react(),
     electron([

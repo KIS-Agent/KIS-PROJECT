@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Printer,
   Download,
@@ -6,15 +6,26 @@ import {
   TrendingUp,
   ArrowDownLeft,
   ArrowUpRight,
+  ArrowUp,
+  ArrowDown,
+  Minus,
   Filter,
 } from 'lucide-react';
 import { formatCurrency } from '@inventory/shared';
-import { getDateRangeForPreset, DatePeriodPreset } from '../utils/dates';
+import {
+  getDateRangeForPreset,
+  DatePeriodPreset,
+  MONTH_NAMES,
+  SHORT_MONTHS,
+  getMonthYearRanges,
+  calcPercentChange,
+} from '../utils/dates';
 import { PageHeader } from '../components/ui/PageHeader';
 import { TableToolbar } from '../components/ui/TableToolbar';
 import { DataTable, ColumnDef } from '../components/ui/DataTable';
 import { SegmentedControl } from '../components/ui/SegmentedControl';
 import { MiddleTruncate } from '../components/ui/MiddleTruncate';
+import { CompactCurrency } from '../components/ui/CompactCurrency';
 
 interface TransactionRow {
   id: string;
@@ -32,15 +43,35 @@ interface TransactionRow {
 }
 
 export const Reports: React.FC = () => {
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const currentMonth = now.getMonth();
+
+  // Independent Month & Year filter for the Summary Cards
+  const [cardYear, setCardYear] = useState<number>(currentYear);
+  const [cardMonth, setCardMonth] = useState<number | 'ALL'>(currentMonth);
+  const [cardTransactions, setCardTransactions] = useState<TransactionRow[]>([]);
+  const [prevCardTransactions, setPrevCardTransactions] = useState<TransactionRow[]>([]);
+
+  // Table-only filters (below the cards)
   const [periodPreset, setPeriodPreset] = useState<DatePeriodPreset>('thisMonth');
   const initialDates = getDateRangeForPreset('thisMonth');
   const [startDate, setStartDate] = useState(initialDates.startDate);
   const [endDate, setEndDate] = useState(initialDates.endDate);
-
   const [transactions, setTransactions] = useState<TransactionRow[]>([]);
   const [typeFilter, setTypeFilter] = useState<string>('ALL');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+
+  const yearOptions = useMemo(() => {
+    const years: number[] = [];
+    for (let y = currentYear + 1; y >= currentYear - 5; y--) {
+      years.push(y);
+    }
+    return years;
+  }, [currentYear]);
+
+  const cardRanges = useMemo(() => getMonthYearRanges(cardMonth, cardYear), [cardMonth, cardYear]);
 
   const handlePresetChange = (preset: DatePeriodPreset) => {
     setPeriodPreset(preset);
@@ -51,35 +82,72 @@ export const Reports: React.FC = () => {
     }
   };
 
-  const loadReportData = async () => {
-    if (!startDate || !endDate || !window.electronAPI) return;
-    setLoading(true);
-    try {
-      const data = await window.electronAPI.getTransactionReport(startDate, endDate);
-      setTransactions(data || []);
-    } catch (err) {
-      console.error('Failed to load transaction report:', err);
-    } finally {
-      setLoading(false);
+  useEffect(() => {
+    async function loadCardData() {
+      if (!window.electronAPI) return;
+      try {
+        const [currData, prevData] = await Promise.all([
+          window.electronAPI.getTransactionReport(cardRanges.startDate, cardRanges.endDate),
+          window.electronAPI.getTransactionReport(cardRanges.prevStart, cardRanges.prevEnd),
+        ]);
+        setCardTransactions(currData || []);
+        setPrevCardTransactions(prevData || []);
+      } catch (err) {
+        console.error('Failed to load card summary:', err);
+      }
     }
-  };
+    loadCardData();
+  }, [cardRanges.startDate, cardRanges.endDate, cardRanges.prevStart, cardRanges.prevEnd]);
 
   useEffect(() => {
-    loadReportData();
+    async function loadTableData() {
+      if (!startDate || !endDate || !window.electronAPI) return;
+      setLoading(true);
+      try {
+        const data = await window.electronAPI.getTransactionReport(startDate, endDate);
+        setTransactions(data || []);
+      } catch (err) {
+        console.error('Failed to load transaction report:', err);
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadTableData();
   }, [startDate, endDate]);
 
-  const filtered = transactions.filter((t) => {
-    if (typeFilter !== 'ALL' && t.type !== typeFilter) return false;
-    if (!search) return true;
-    const term = search.toLowerCase();
-    return (
-      t.voucherNo.toLowerCase().includes(term) ||
-      t.accountName.toLowerCase().includes(term) ||
-      t.accountNo.toLowerCase().includes(term) ||
-      t.description.toLowerCase().includes(term)
-    );
-  });
+  const filtered = useMemo(
+    () =>
+      transactions.filter((t) => {
+        if (typeFilter !== 'ALL' && t.type !== typeFilter) return false;
+        if (!search) return true;
+        const term = search.toLowerCase();
+        return (
+          t.voucherNo.toLowerCase().includes(term) ||
+          t.accountName.toLowerCase().includes(term) ||
+          t.accountNo.toLowerCase().includes(term) ||
+          t.description.toLowerCase().includes(term)
+        );
+      }),
+    [transactions, typeFilter, search]
+  );
 
+  // Card totals (driven solely by cardMonth & cardYear)
+  const cardPurchases = cardTransactions.reduce((acc, t) => acc + t.purchaseAmountCents, 0);
+  const cardSales = cardTransactions.reduce((acc, t) => acc + t.saleAmountCents, 0);
+  const cardDebit = cardTransactions.reduce((acc, t) => acc + t.debitCents, 0);
+  const cardCredit = cardTransactions.reduce((acc, t) => acc + t.creditCents, 0);
+
+  const prevCardPurchases = prevCardTransactions.reduce((acc, t) => acc + t.purchaseAmountCents, 0);
+  const prevCardSales = prevCardTransactions.reduce((acc, t) => acc + t.saleAmountCents, 0);
+  const prevCardDebit = prevCardTransactions.reduce((acc, t) => acc + t.debitCents, 0);
+  const prevCardCredit = prevCardTransactions.reduce((acc, t) => acc + t.creditCents, 0);
+
+  const purchasesDelta = calcPercentChange(cardPurchases, prevCardPurchases);
+  const salesDelta = calcPercentChange(cardSales, prevCardSales);
+  const debitDelta = calcPercentChange(cardDebit, prevCardDebit);
+  const creditDelta = calcPercentChange(cardCredit, prevCardCredit);
+
+  // Table footer totals (driven by table filters)
   const totalPurchases = filtered.reduce((acc, t) => acc + t.purchaseAmountCents, 0);
   const totalSales = filtered.reduce((acc, t) => acc + t.saleAmountCents, 0);
   const totalDebit = filtered.reduce((acc, t) => acc + t.debitCents, 0);
@@ -322,7 +390,132 @@ export const Reports: React.FC = () => {
         }
       />
 
-      {/* 2. Date Selection & Presets Bar */}
+      {/* 2. Summary KPI Overview (Independent Month & Year Filter) */}
+      <div className="space-y-3 print:hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+          <div className="text-xs font-semibold text-slate-600">
+            {cardMonth === 'ALL'
+              ? `Yearly Overview — ${cardYear}`
+              : `Monthly Overview — ${MONTH_NAMES[cardMonth]} ${cardYear}`}{' '}
+            <span className="text-slate-400 font-normal">({cardRanges.compareLabel})</span>
+          </div>
+          <div className="flex items-center gap-2 text-xs">
+            <select
+              aria-label="Card Month"
+              value={cardMonth}
+              onChange={(e) => setCardMonth(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))}
+              className="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800 font-medium focus:outline-none focus:border-emerald-600 shadow-xs"
+            >
+              <option value="ALL">All Months (پورا سال)</option>
+              {MONTH_NAMES.map((m, idx) => (
+                <option key={m} value={idx}>
+                  {m}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Card Year"
+              value={cardYear}
+              onChange={(e) => setCardYear(Number(e.target.value))}
+              className="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800 font-medium focus:outline-none focus:border-emerald-600 shadow-xs"
+            >
+              {yearOptions.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {[
+            {
+              label: 'Total Purchases (خریداری)',
+              cents: cardPurchases,
+              prefix: undefined,
+              valueColor: 'text-slate-900',
+              sub: 'Total inbound grain stock value',
+              icon: <ShoppingCart className="w-4 h-4" />,
+              iconWrap: 'bg-amber-50 text-amber-700 border-amber-200',
+              delta: purchasesDelta,
+            },
+            {
+              label:
+                cardMonth === 'ALL'
+                  ? `Revenue — ${cardYear} (فروخت)`
+                  : `Current Revenue — ${SHORT_MONTHS[cardMonth]} (فروخت)`,
+              cents: cardSales,
+              prefix: undefined,
+              valueColor: 'text-[#15803D]',
+              sub: 'Total customer revenue invoiced',
+              icon: <TrendingUp className="w-4 h-4" />,
+              iconWrap: 'bg-emerald-50 text-[#15803D] border-emerald-200',
+              delta: salesDelta,
+            },
+            {
+              label: 'Total Debit Inflow (آمدن)',
+              cents: cardDebit,
+              prefix: '+' as const,
+              valueColor: 'text-sky-700',
+              sub: 'Sales revenue + customer collections',
+              icon: <ArrowDownLeft className="w-4 h-4" />,
+              iconWrap: 'bg-sky-50 text-sky-700 border-sky-200',
+              delta: debitDelta,
+            },
+            {
+              label: 'Total Credit Outflow (خرچ)',
+              cents: cardCredit,
+              prefix: '-' as const,
+              valueColor: 'text-rose-600',
+              sub: 'Purchases + supplier payments + expenses',
+              icon: <ArrowUpRight className="w-4 h-4" />,
+              iconWrap: 'bg-rose-50 text-rose-600 border-rose-200',
+              delta: creditDelta,
+            },
+          ].map((card) => (
+            <div key={card.label} className="bg-white border border-slate-200/90 shadow-xs p-4 rounded-2xl">
+              <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
+                <span>{card.label}</span>
+                <div className={`w-8 h-8 rounded-lg border flex items-center justify-center ${card.iconWrap}`}>
+                  {card.icon}
+                </div>
+              </div>
+              <div className="mt-2 flex items-baseline justify-between gap-2">
+                <CompactCurrency
+                  cents={card.cents}
+                  prefix={card.prefix}
+                  className={`text-xl font-extrabold tracking-tight ${card.valueColor}`}
+                />
+                <span
+                  className={`inline-flex items-center gap-0.5 text-[11px] font-bold whitespace-nowrap ${
+                    card.delta.direction === 'up'
+                      ? 'text-[#15803D]'
+                      : card.delta.direction === 'down'
+                        ? 'text-rose-600'
+                        : 'text-slate-400'
+                  }`}
+                  title={cardRanges.compareLabel}
+                >
+                  {card.delta.direction === 'up' ? (
+                    <ArrowUp className="w-3 h-3" />
+                  ) : card.delta.direction === 'down' ? (
+                    <ArrowDown className="w-3 h-3" />
+                  ) : (
+                    <Minus className="w-3 h-3" />
+                  )}
+                  <span>{card.delta.pct.toFixed(1)}%</span>
+                </span>
+              </div>
+              <div className="mt-1 text-[11px] text-slate-400">
+                {card.sub} • {cardRanges.compareLabel}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* 3. Table Filters Section (below cards — filters table only) */}
       <div className="bg-white border border-slate-200/90 shadow-xs p-3.5 rounded-2xl flex flex-wrap items-center justify-between gap-3 print:hidden">
         <SegmentedControl<DatePeriodPreset>
           value={periodPreset}
@@ -336,7 +529,7 @@ export const Reports: React.FC = () => {
           ]}
         />
 
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="text-slate-500 font-medium whitespace-nowrap">Select Dates:</span>
           <input
             type="date"
@@ -357,61 +550,6 @@ export const Reports: React.FC = () => {
             }}
             className="px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white"
           />
-        </div>
-      </div>
-
-      {/* 3. Summary KPI Overview for Selected Period */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 print:hidden">
-        <div className="bg-white border border-slate-200/90 shadow-xs p-4 rounded-2xl">
-          <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
-            <span>Total Purchases (خریداری)</span>
-            <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center">
-              <ShoppingCart className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-xl font-extrabold text-slate-900 tracking-tight">
-            {formatCurrency(totalPurchases)}
-          </div>
-          <div className="mt-1 text-[11px] text-slate-400">Total inbound grain stock value</div>
-        </div>
-
-        <div className="bg-white border border-slate-200/90 shadow-xs p-4 rounded-2xl">
-          <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
-            <span>Total Sales (فروخت)</span>
-            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-[#15803D] border border-emerald-200 flex items-center justify-center">
-              <TrendingUp className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-xl font-extrabold text-[#15803D] tracking-tight">
-            {formatCurrency(totalSales)}
-          </div>
-          <div className="mt-1 text-[11px] text-slate-400">Total customer revenue invoiced</div>
-        </div>
-
-        <div className="bg-white border border-slate-200/90 shadow-xs p-4 rounded-2xl">
-          <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
-            <span>Total Debit Inflow (آمدن)</span>
-            <div className="w-8 h-8 rounded-lg bg-sky-50 text-sky-700 border border-sky-200 flex items-center justify-center">
-              <ArrowDownLeft className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-xl font-extrabold text-sky-700 tracking-tight">
-            +{formatCurrency(totalDebit)}
-          </div>
-          <div className="mt-1 text-[11px] text-slate-400">Sales revenue + customer collections</div>
-        </div>
-
-        <div className="bg-white border border-slate-200/90 shadow-xs p-4 rounded-2xl">
-          <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
-            <span>Total Credit Outflow (خرچ)</span>
-            <div className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 border border-rose-200 flex items-center justify-center">
-              <ArrowUpRight className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-xl font-extrabold text-rose-600 tracking-tight">
-            -{formatCurrency(totalCredit)}
-          </div>
-          <div className="mt-1 text-[11px] text-slate-400">Purchases + supplier payments + expenses</div>
         </div>
       </div>
 
@@ -462,6 +600,7 @@ export const Reports: React.FC = () => {
 
       {/* 6. DataTable with Footer Totals */}
       <DataTable<TransactionRow>
+        variant="navyGrid"
         data={filtered}
         columns={columns}
         getRowId={(row) => `${row.type}-${row.id}`}
@@ -470,7 +609,7 @@ export const Reports: React.FC = () => {
         emptySubMessage="Purchases, sales, customer receipts, and payments recorded in this date range will display here."
         footer={
           filtered.length > 0 ? (
-            <tr>
+            <tr className="divide-x divide-slate-200">
               <td colSpan={6} className="py-3 px-4 uppercase tracking-wider text-right text-slate-800">
                 TOTAL SUMMARY ({filtered.length} TRANSACTIONS):
               </td>

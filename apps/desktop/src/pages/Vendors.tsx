@@ -23,11 +23,15 @@ import { formatErrorMessage } from '../utils/errors';
 import { DataTable, ColumnDef } from '../components/ui/DataTable';
 import { PageHeader } from '../components/ui/PageHeader';
 import { TableToolbar } from '../components/ui/TableToolbar';
+import { SegmentedControl } from '../components/ui/SegmentedControl';
+import { ElitePlanCard } from '../components/ui/elite-plan-card';
+import { Button } from '../components/ui/button';
 
 export const Vendors: React.FC = () => {
   const { isAdmin } = useAuth();
   const [vendors, setVendors] = useState<Party[]>([]);
   const [search, setSearch] = useState('');
+  const [viewMode, setViewMode] = useState<'TABLE' | 'CARDS'>('TABLE');
   const [loading, setLoading] = useState(true);
 
   // Modal & Profile states
@@ -318,31 +322,75 @@ export const Vendors: React.FC = () => {
         search={search}
         onSearchChange={setSearch}
         searchPlaceholder="Search vendor by name, code, phone, or city..."
+        totalCount={vendors.length}
+        filteredCount={filtered.length}
+        actions={
+          <SegmentedControl<'TABLE' | 'CARDS'>
+            value={viewMode}
+            onChange={setViewMode}
+            options={[
+              { id: 'TABLE', label: 'Table' },
+              { id: 'CARDS', label: 'Cards' },
+            ]}
+          />
+        }
       />
 
-      {/* Unified Vendors DataTable */}
-      <DataTable
-        data={filtered}
-        columns={vendorColumns}
-        getRowId={(v) => v.id}
-        loading={loading}
-        emptyMessage="No vendors registered"
-        emptySubMessage={
-          search
-            ? 'No vendors matched your search query. Try clearing the search filter.'
-            : 'Click "Add New Vendor" to register your suppliers and trade partners.'
-        }
-        emptyAction={
-          search ? (
-            <button
-              onClick={() => setSearch('')}
-              className="px-3 py-1.5 text-xs text-[#15803D] font-semibold hover:underline"
-            >
-              Clear Search Filter
-            </button>
-          ) : undefined
-        }
-      />
+      {viewMode === 'TABLE' ? (
+        <DataTable
+          data={filtered}
+          columns={vendorColumns}
+          getRowId={(v) => v.id}
+          loading={loading}
+          emptyMessage="No vendors registered"
+          emptySubMessage={
+            search
+              ? 'No vendors matched your search query. Try clearing the search filter.'
+              : 'Click "Add New Vendor" to register your suppliers and trade partners.'
+          }
+          emptyAction={
+            search ? (
+              <button
+                onClick={() => setSearch('')}
+                className="px-3 py-1.5 text-xs text-[#15803D] font-semibold hover:underline"
+              >
+                Clear Search Filter
+              </button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+          {filtered.map((v) => (
+            <ElitePlanCard
+              key={v.id}
+              subtitle={v.code}
+              title={v.name}
+              description={v.notes || v.address || 'Registered supplier account'}
+              icon={<Users className="w-4 h-4" />}
+              highlights={[
+                v.phone || 'No phone',
+                `Open: ${formatCurrency(v.openingPayableCents)}`,
+              ]}
+              actionLabel={isAdmin ? 'Statement' : undefined}
+              onAction={isAdmin ? () => handleViewStatement(v) : undefined}
+              secondaryAction={
+                isAdmin ? (
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    onClick={() => handleOpenEdit(v)}
+                    title="Edit Vendor"
+                    className="h-8 w-8 shrink-0"
+                  >
+                    <Edit2 className="w-3.5 h-3.5" />
+                  </Button>
+                ) : undefined
+              }
+            />
+          ))}
+        </div>
+      )}
 
       {/* Add / Edit Vendor Modal */}
       {showModal && (

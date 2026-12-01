@@ -77,4 +77,19 @@ export const deviceRoutes: FastifyPluginAsync = async (app) => {
     await (app as any).db.pool.query(`UPDATE registered_devices SET is_revoked = TRUE WHERE id = $1`, [id]);
     return { message: 'Device revoked successfully' };
   });
+
+  app.post('/:id/restore', async (req, reply) => {
+    try {
+      const decoded: any = await req.jwtVerify();
+      if (decoded.role !== UserRole.ADMIN) {
+        return reply.status(403).send({ error: 'Admin role required' });
+      }
+    } catch {
+      return reply.status(401).send({ error: 'Unauthorized' });
+    }
+
+    const { id } = req.params as { id: string };
+    await (app as any).db.pool.query(`UPDATE registered_devices SET is_revoked = FALSE WHERE id = $1`, [id]);
+    return { message: 'Device access restored successfully' };
+  });
 };
